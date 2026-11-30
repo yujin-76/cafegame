@@ -2,7 +2,7 @@ name: Deploy folder to GitHub Pages
 
 on:
   push:
-    branches: ["main"] # 사용 중인 기본 브랜치 이름
+    branches: ["main"]
 
 permissions:
   contents: read
@@ -18,12 +18,15 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
       - name: Setup Pages
         uses: actions/configure-pages@v5
+
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: 'Metro-Cafe-Tycoon-v10.7.7-Final' # 예: './my-project'
+          path: 'Metro-Cafe-Tycoon-v10.7.7-Final' # 루트에 index.html이 바로 있다면 '.' 으로 변경
+
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
