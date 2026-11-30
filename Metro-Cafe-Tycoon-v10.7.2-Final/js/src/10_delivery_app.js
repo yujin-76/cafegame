@@ -1,0 +1,545 @@
+// v10.7 delivery orders, staff automation, and event-room state.
+const V107_STAFF = [
+  { id: "delivery", name: "배달·포장 전담 직원", role: "배달 주문 자동 조리·포장 · 번개 팁 제외", salary: 195000, icon: "🛵", salesGuide: "권장 일 매출 80,000원 이상" },
+  { id: "warehouse", name: "창고 재고 관리 직원", role: "재료 10단위 미만 자동 발주 · 일반가 +12% · 배송비와 입고 대기", salary: 195000, icon: "📦", salesGuide: "권장 일 매출 60,000원 이상" }
+];
+const DELIVERY_PLATFORM_FEE = 0.12;
+const DELIVERY_AUTO_ORDER_INTERVAL_MIN = 12;
+const DELIVERY_AUTO_ORDER_INTERVAL_MAX = 15;
+const DELIVERY_ORDER_DEADLINE = 36;
+let deliveryTickCounter = 0;
+let deliveryTray = {};
+let selectedDeliveryOrderId = null;
+let deliverySwipeStartX = null;
+
+function ensureDeliveryModal() {
+  let modal = document.getElementById("deliveryOrderModal");
+  if (!modal) {
+    modal = document.createElement("div");
+    modal.id = "deliveryOrderModal";
+    modal.className = "delivery-order-modal hidden fixed inset-0 flex items-center justify-center bg-black/85 p-3 backdrop-blur-sm";
+    modal.setAttribute("role", "dialog");
+    modal.setAttribute("aria-modal", "true");
+    modal.setAttribute("aria-labelledby", "deliveryOrderTitle");
+    modal.innerHTML = `<div class="flex max-h-[88dvh] w-full max-w-lg flex-col overflow-hidden rounded-3xl border border-sky-500/50 bg-stone-950 shadow-2xl"><div class="flex items-center justify-between border-b border-stone-800 px-4 py-3"><div><h2 id="deliveryOrderTitle" class="font-black text-sky-200">🛵 배팡이츠 배달 주문</h2><p class="text-[10px] text-stone-400">레시피대로 재료를 담아 라이더를 호출하세요</p></div><button type="button" data-delivery-close class="rounded-lg bg-stone-800 px-3 py-1.5 text-xs font-bold">닫기</button></div><div id="deliveryOrderContent" class="min-h-0 flex-1 space-y-3 overflow-y-auto p-3"></div></div>`;
+    document.body.appendChild(modal);
+  } else if (modal.parentElement !== document.body) {
+    document.body.appendChild(modal);
+  }
+  modal.style.zIndex = "9999";
+  if (modal.dataset.deliveryClickBound !== "true") {
+    modal.dataset.deliveryClickBound = "true";
+    modal.addEventListener("click", event => {
+      if (event.target === modal || (event.target.closest && event.target.closest("[data-delivery-close]"))) {
+        modal.classList.add("hidden");
+      }
+    });
+  }
+  return modal;
+}
+
+if (typeof STAFF_CATALOG !== "undefined") {
+  V107_STAFF.forEach(staff => {
+    if (!STAFF_CATALOG.some(current => current.id === staff.id)) STAFF_CATALOG.push(staff);
+  });
+}
+
+function ensureV107State() {
+  if (!state || typeof state !== "object") return;
+  state.activeRoom = ["left", "center", "right"].includes(state.activeRoom) ? state.activeRoom : "center";
+  state.unlockedRooms = Array.isArray(state.unlockedRooms) ? state.unlockedRooms : ["left", "center"];
+  if (!state.unlockedRooms.includes("left")) state.unlockedRooms.push("left");
+  if (!state.unlockedRooms.includes("center")) state.unlockedRooms.push("center");
+  state.unlockedRooms = [...new Set(state.unlockedRooms.filter(room => ["left", "center", "right"].includes(room)))];
+  if (!state.activeRoomEvent || typeof state.activeRoomEvent !== "object" || !["class", "popup"].includes(state.activeRoomEvent.type)) {
+    state.activeRoomEvent = null;
+  } else {
+    state.activeRoomEvent.remaining = Math.max(0, Number(state.activeRoomEvent.remaining) || 0);
+    state.activeRoomEvent.total = Math.max(1, Number(state.activeRoomEvent.total) || 45);
+  }
+  if (!Array.isArray(state.deliveryOrders)) state.deliveryOrders = [];
+  state.deliveryOrders = state.deliveryOrders.filter(order => order && typeof order === "object" && Array.isArray(order.items))
+    .map(order => ({
+      ...order,
+      status: order.status === "waiting" ? "waiting" : "expired",
+      remaining: Math.max(0, Number(order.remaining) || 0),
+      deadline: Math.max(1, Number(order.deadline) || DELIVERY_ORDER_DEADLINE),
+      items: order.items.filter(item => item && typeof item === "object" && item.menuId).map(item => ({
+        menuId: String(item.menuId), name: String(item.name || "메뉴"), qty: Math.max(1, Math.floor(Number(item.qty) || 1))
+      }))
+    })).filter(order => order.status === "waiting" && order.items.length);
+  state.deliveryStaffCount = Math.max(0, Math.floor(Number(state.deliveryStaffCount) || (state.employees && state.employees.delivery ? 1 : 0)));
+  state.warehouseStaffCount = Math.max(0, Math.floor(Number(state.warehouseStaffCount) || (state.employees && state.employees.warehouse ? 1 : 0)));
+  state.deliveryStats = state.deliveryStats && typeof state.deliveryStats === "object" ? state.deliveryStats : {};
+  ["orders", "grossSales", "platformFees", "tips", "events"].forEach(key => {
+    if (!Number.isFinite(Number(state.deliveryStats[key]))) state.deliveryStats[key] = 0;
+  });
+  state.deliveryNextOrderIn = Math.max(0, Number(state.deliveryNextOrderIn) || 0);
+  state.deliveryAutoOrderPending = state.deliveryAutoOrderPending && typeof state.deliveryAutoOrderPending === "object"
+    ? state.deliveryAutoOrderPending : {};
+  state.eventCooldownUntil = Math.max(0, Number(state.eventCooldownUntil) || 0);
+  if (state.employees && typeof state.employees === "object") {
+    state.deliveryStaffCount = state.employees.delivery ? 1 : 0;
+    state.warehouseStaffCount = state.employees.warehouse ? 1 : 0;
+  }
+}
+window.ensureV107State = ensureV107State;
+
+function currentDeliveryOrders() {
+  ensureV107State();
+  return state.deliveryOrders.filter(order => order.status === "waiting");
+}
+
+function selectDeliveryMenuSet(allowRestock = false) {
+  const available = (state.menus || []).filter(menu => menu && menu.unlocked && (allowRestock || economy.canMakeMenu(menu)));
+  if (!available.length) return [];
+  const result = [];
+  const pool = available.slice();
+  const count = Math.min(pool.length, 2 + Math.floor(Math.random() * 3));
+  const remaining = { ...(state.ingredientStock || {}) };
+  while (result.length < count) {
+    const candidates = allowRestock ? pool : pool.filter(menu => (menu.ingredients || []).every(id => (Number(remaining[id]) || 0) >= 1));
+    if (!candidates.length) break;
+    const selected = candidates[Math.floor(Math.random() * candidates.length)];
+    pool.splice(pool.indexOf(selected), 1);
+    result.push(selected);
+    if (!allowRestock) (selected.ingredients || []).forEach(id => { remaining[id] = Math.max(0, (Number(remaining[id]) || 0) - 1); });
+  }
+  return result;
+}
+
+function createDeliveryOrder() {
+  ensureV107State();
+  const menuSet = selectDeliveryMenuSet();
+  if (!menuSet.length) return null;
+  const order = {
+    id: `DLV-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
+    items: menuSet.map(menu => ({ menuId: String(menu.id), name: menu.name, qty: 1 })),
+    remaining: DELIVERY_ORDER_DEADLINE,
+    deadline: DELIVERY_ORDER_DEADLINE,
+    status: "waiting",
+    createdAt: Date.now()
+  };
+  state.deliveryOrders.unshift(order);
+  state.deliveryOrders = state.deliveryOrders.slice(0, 12);
+  state.deliveryStats.orders += 1;
+  state.deliveryNextOrderIn = DELIVERY_AUTO_ORDER_INTERVAL_MIN
+    + Math.floor(Math.random() * (DELIVERY_AUTO_ORDER_INTERVAL_MAX - DELIVERY_AUTO_ORDER_INTERVAL_MIN + 1));
+  if (!window.isOfflineSettlement) showToast(`🛵 배팡이츠 신규 주문 ${order.items.length}종 도착!`, "amber");
+  updateDeliveryBadge();
+  return order;
+}
+
+function getDeliveryRequirements(order) {
+  const required = {};
+  (order && Array.isArray(order.items) ? order.items : []).forEach(line => {
+    const menu = (state.menus || []).find(item => String(item.id) === String(line.menuId));
+    if (!menu) return;
+    (menu.ingredients || []).forEach(id => { required[id] = (required[id] || 0) + (Number(line.qty) || 1); });
+  });
+  return required;
+}
+
+function hasDeliveryIngredients(order) {
+  return Object.entries(getDeliveryRequirements(order)).every(([id, units]) => (Number(state.ingredientStock[id]) || 0) >= units);
+}
+
+function settleDeliveryOrder(order, { manual = false } = {}) {
+  ensureV107State();
+  if (!order || order.status !== "waiting" || !hasDeliveryIngredients(order)) return false;
+  const requirements = getDeliveryRequirements(order);
+  Object.entries(requirements).forEach(([id, units]) => {
+    state.ingredientStock[id] = Math.max(0, Math.round(((Number(state.ingredientStock[id]) || 0) - units) * 10) / 10);
+  });
+  if (typeof window.consumeFreshnessIngredients === "function") {
+    Object.entries(requirements).forEach(([id, units]) => {
+      for (let i = 0; i < units; i++) window.consumeFreshnessIngredients([id]);
+    });
+  }
+  const gross = order.items.reduce((sum, line) => {
+    const menu = state.menus.find(item => String(item.id) === String(line.menuId));
+    return sum + (menu ? economy.calculateMenuSalePrice(menu) * (Number(line.qty) || 1) : 0);
+  }, 0);
+  const fee = Math.round(gross * DELIVERY_PLATFORM_FEE);
+  const timeBonus = manual && order.remaining > order.deadline * 0.5;
+  const tip = timeBonus ? Math.round(gross * 0.15) : 0;
+  const net = gross - fee + tip;
+  state.cash = (Number(state.cash) || 0) + net;
+  if (typeof window.recordSeasonFinance === "function") {
+    window.recordSeasonFinance("deliverySales", gross);
+    window.recordSeasonFinance("deliveryFees", -fee);
+    if (tip) window.recordSeasonFinance("deliveryTips", tip);
+  }
+  if (typeof window.recordRealismSale === "function") window.recordRealismSale(gross);
+  state.deliveryStats.grossSales += gross;
+  state.deliveryStats.platformFees += fee;
+  state.deliveryStats.tips += tip;
+  order.status = "completed";
+  order.completedAt = Date.now();
+  order.gross = gross;
+  order.fee = fee;
+  order.tip = tip;
+  state.deliveryOrders = state.deliveryOrders.filter(item => item.status === "waiting");
+  if (timeBonus) {
+    addReputation(0.5);
+    showToast(`🚀 번개 포장 팁 +${tip.toLocaleString()}원 · 평판 보너스 +0.5`, "emerald");
+  } else if (!window.isOfflineSettlement) {
+    showToast(`🛵 배달 완료 · 수수료 12% 제외 ${net.toLocaleString()}원 입금`, "sky");
+  }
+  if (typeof window.notifyDeliveryPickup === "function") window.notifyDeliveryPickup();
+  if (typeof updateHUD === "function") updateHUD();
+  updateDeliveryBadge();
+  if (!window.isOfflineSettlement && state.playerId && typeof saveCloudProgress === "function") saveCloudProgress(false);
+  return true;
+}
+
+function renderDeliveryOrders() {
+  ensureV107State();
+  const orders = currentDeliveryOrders();
+  const activeModal = ensureDeliveryModal();
+  const content = activeModal.querySelector("#deliveryOrderContent");
+  if (!activeModal || !content) return;
+  const selectedOrder = orders.find(order => order.id === selectedDeliveryOrderId) || orders[0];
+  selectedDeliveryOrderId = selectedOrder ? selectedOrder.id : null;
+  if (!selectedOrder) {
+    content.innerHTML = `<div class="rounded-xl border border-sky-800/60 bg-stone-900 p-4 text-center text-sm text-stone-200"><div>현재 대기 중인 배달 주문이 없습니다 (다음 주문 대기 중)</div><button type="button" onclick="createDeliveryTestOrder()" class="mt-3 w-full rounded-xl bg-sky-600 px-3 py-3 text-xs font-black text-white">[즉시 테스트 주문 1건 받기]</button></div>`;
+    activeModal.classList.remove("hidden");
+    return;
+  }
+  const order = selectedOrder;
+  const requirementHtml = (() => {
+    const requirements = getDeliveryRequirements(order);
+    return Object.entries(requirements).map(([id, needed]) => {
+      const ingredient = getIngredientById(id);
+      const available = Number(state.ingredientStock[id]) || 0;
+      const inTray = Number(deliveryTray[id]) || 0;
+      return `<button type="button" onclick="addDeliveryIngredient('${id}')" class="rounded-xl border ${inTray >= needed ? "border-emerald-500 bg-emerald-950/60" : available > inTray ? "border-stone-700 bg-stone-900" : "border-rose-800 bg-rose-950/40"} p-2 text-left text-[11px] font-bold" ${available <= inTray ? "disabled" : ""}>${ingredient ? ingredient.icon : "📦"} ${ingredient ? ingredient.name : id}<span class="block text-[9px] text-stone-400">필요 ${needed} · 트레이 ${inTray} · 재고 ${available.toFixed(1)}</span></button>`;
+    }).join("");
+  })();
+  const requirements = getDeliveryRequirements(order);
+  const lines = order.items.map(line => `${escapeHtml(line.name)} ×${line.qty}`).join(" · ");
+  const ready = Object.entries(requirements).every(([id, needed]) => (Number(deliveryTray[id]) || 0) >= needed);
+  const orderButtons = orders.length > 1 ? `<div class="flex gap-1 overflow-x-auto">${orders.map(item => `<button type="button" onclick="selectDeliveryOrder('${item.id}')" class="shrink-0 rounded-lg ${item.id === order.id ? "bg-sky-600 text-white" : "bg-stone-800 text-stone-300"} px-2 py-1 text-[9px] font-bold">${item.id} · ${Math.ceil(item.remaining)}초</button>`).join("")}</div>` : "";
+  content.innerHTML = `${orderButtons}<article class="rounded-2xl border border-sky-700/50 bg-stone-900 p-3"><div class="flex items-center justify-between"><b class="text-sky-200">🛵 ${order.id}</b><span class="text-[10px] text-amber-200">제한시간 ${Math.max(0, Math.ceil(order.remaining))}초</span></div><p class="mt-1 text-[11px] text-stone-300">${lines}</p><div class="mt-2 grid grid-cols-2 gap-1.5">${requirementHtml || `<span class="text-xs text-stone-400">원두 메뉴: 재료 사용 없음</span>`}</div><div class="mt-2 grid grid-cols-2 gap-2"><button type="button" onclick="clearDeliveryTray()" class="rounded-xl bg-stone-800 py-2 text-xs font-bold text-stone-200">🗑️ 트레이 비우기</button><button type="button" onclick="packDeliveryOrder('${order.id}')" ${ready ? "" : "disabled"} class="rounded-xl ${ready ? "bg-emerald-500 text-stone-950" : "bg-stone-700 text-stone-500"} py-2 text-xs font-black">📦 포장하기 (라이더 호출)</button></div></article>`;
+  activeModal.classList.remove("hidden");
+}
+
+window.openDeliveryPanel = () => {
+  ensureV107State();
+  ensureDeliveryModal();
+  deliveryTray = {};
+  selectedDeliveryOrderId = null;
+  renderDeliveryOrders();
+};
+window.openDeliveryModal = window.openDeliveryPanel;
+window.createDeliveryTestOrder = () => {
+  ensureV107State();
+  const basic = (state.menus || []).find(menu => menu && menu.unlocked && ["americano", "espresso"].includes(menu.id));
+  const fallback = basic || (state.menus || []).find(menu => menu && menu.unlocked);
+  if (!fallback) {
+    showToast("먼저 판매 메뉴를 하나 해금해 주세요.", "amber");
+    return;
+  }
+  const order = {
+    id: `TEST-${Date.now()}`,
+    items: [{ menuId: String(fallback.id), name: fallback.name, qty: 1 }],
+    remaining: DELIVERY_ORDER_DEADLINE,
+    deadline: DELIVERY_ORDER_DEADLINE,
+    status: "waiting",
+    createdAt: Date.now(),
+    testOrder: true
+  };
+  state.deliveryOrders.unshift(order);
+  state.deliveryStats.orders += 1;
+  selectedDeliveryOrderId = order.id;
+  deliveryTray = {};
+  renderDeliveryOrders();
+  showToast("🛵 테스트 배달 주문이 도착했습니다. 포장 과정을 체험해 보세요.", "sky");
+};
+window.selectDeliveryOrder = id => {
+  selectedDeliveryOrderId = id;
+  deliveryTray = {};
+  renderDeliveryOrders();
+};
+window.addDeliveryIngredient = id => {
+  ensureV107State();
+  const order = currentDeliveryOrders().find(item => item.id === selectedDeliveryOrderId) || currentDeliveryOrders()[0];
+  if (!order) return;
+  const required = getDeliveryRequirements(order)[id] || 0;
+  const already = Number(deliveryTray[id]) || 0;
+  if (already >= required || (Number(state.ingredientStock[id]) || 0) <= already) return;
+  deliveryTray[id] = already + 1;
+  renderDeliveryOrders();
+};
+window.clearDeliveryTray = () => { deliveryTray = {}; renderDeliveryOrders(); };
+window.packDeliveryOrder = id => {
+  const order = currentDeliveryOrders().find(item => item.id === id);
+  if (!order) return;
+  const required = getDeliveryRequirements(order);
+  if (!Object.entries(required).every(([ingredient, qty]) => (Number(deliveryTray[ingredient]) || 0) >= qty)) {
+    showToast("주문서에 적힌 재료를 모두 트레이에 담아 주세요.", "rose");
+    return;
+  }
+  if (settleDeliveryOrder(order, { manual: true })) {
+    deliveryTray = {};
+    renderDeliveryOrders();
+  }
+};
+window.openDeliveryApp = () => window.openDeliveryPanel();
+
+function updateDeliveryBadge() {
+  const count = currentDeliveryOrders().length;
+  const label = document.getElementById("deliveryOrderCount");
+  if (label) label.textContent = `🛵 배달주문 (${count}건)`;
+  const phoneCount = document.getElementById("phoneDeliveryCount");
+  if (phoneCount) phoneCount.textContent = String(count);
+}
+window.updateDeliveryBadge = updateDeliveryBadge;
+
+function getAutoOrderCost(ingredient, units) {
+  const amount = Math.max(1, Math.round((Number(units) || 0) * 10) / 10);
+  const packPrice = typeof economy.getIngredientPrice === "function" ? economy.getIngredientPrice(ingredient.id) : ingredient.price;
+  const unitPrice = packPrice / Math.max(1, Number(ingredient.packUnits) || 1);
+  const surcharge = state.roomDecor && (state.roomDecor.left || []).includes("room_left_cold_shelf") ? 1.06 : 1.12;
+  return { units: amount, cost: Math.round(unitPrice * amount * surcharge) + 800 };
+}
+
+function tickWarehouseAutomation() {
+  ensureV107State();
+  if (!state.employees.warehouse || deliveryTickCounter % 8 !== 0) return;
+  const salesIngredients = new Set((state.menus || []).filter(menu => menu && menu.unlocked).flatMap(menu => menu.ingredients || []));
+  salesIngredients.forEach(id => {
+    if ((Number(state.ingredientStock[id]) || 0) >= 10 || state.deliveryAutoOrderPending[id]) return;
+    if ((state.pendingDeliveries || []).some(delivery => delivery && delivery.items && delivery.items.some(item => item.id === id))) return;
+    const ingredient = getIngredientById(id);
+    if (!ingredient) return;
+    const order = getAutoOrderCost(ingredient, 15 + Math.floor(Math.random() * 6));
+    if ((Number(state.cash) || 0) - order.cost < -1000000) return;
+    state.cash -= order.cost;
+    state.deliveryAutoOrderPending[id] = true;
+    if (typeof window.recordSeasonFinance === "function") {
+      window.recordSeasonFinance("supplies", -order.cost + 800);
+      window.recordSeasonFinance("logistics", -800);
+    }
+    state.pendingDeliveries = Array.isArray(state.pendingDeliveries) ? state.pendingDeliveries : [];
+    state.pendingDeliveries.push({
+      orderNo: `WH-${String(Math.floor(Math.random() * 9000) + 1000)}`,
+      items: [{ id, name: ingredient.name, icon: ingredient.icon, qty: order.units, units: order.units }],
+      totalCost: order.cost,
+      remainingSec: 14,
+      totalSec: 14,
+      warehouseAutoOrder: true
+    });
+    showToast(`📦 창고 직원 자동 발주: ${ingredient.name} ${order.units}단위 · +12% 할증`, "sky");
+  });
+}
+
+function tickDeliverySystem() {
+  ensureV107State();
+  deliveryTickCounter++;
+  const minute = Number(state.minuteOfDay) || 0;
+  const open = minute >= 480 && minute < 1440;
+  if (open) {
+    if (state.deliveryNextOrderIn === 0) {
+      state.deliveryNextOrderIn = DELIVERY_AUTO_ORDER_INTERVAL_MIN
+        + Math.floor(Math.random() * (DELIVERY_AUTO_ORDER_INTERVAL_MAX - DELIVERY_AUTO_ORDER_INTERVAL_MIN + 1));
+    } else {
+      state.deliveryNextOrderIn = Math.max(0, state.deliveryNextOrderIn - 1);
+      if (state.deliveryNextOrderIn === 0) {
+        if (currentDeliveryOrders().length < 8 && Math.random() < 0.6) {
+          createDeliveryOrder();
+        } else {
+          state.deliveryNextOrderIn = DELIVERY_AUTO_ORDER_INTERVAL_MIN
+            + Math.floor(Math.random() * (DELIVERY_AUTO_ORDER_INTERVAL_MAX - DELIVERY_AUTO_ORDER_INTERVAL_MIN + 1));
+        }
+      }
+    }
+  }
+  state.deliveryOrders.forEach(order => {
+    if (order.status !== "waiting") return;
+    order.remaining = Math.max(0, Number(order.remaining) - 1);
+    if (order.remaining <= 0) order.status = "expired";
+    if (state.employees.delivery && hasDeliveryIngredients(order)) {
+      order.staffProcess = (Number(order.staffProcess) || 0) + 1;
+      const packSpeed = state.roomDecor && (state.roomDecor.left || []).includes("room_left_packing_table") ? 2 : 4;
+      if (order.staffProcess >= packSpeed) settleDeliveryOrder(order, { manual: false });
+    }
+  });
+  state.deliveryOrders = state.deliveryOrders.filter(order => order.status === "waiting").slice(0, 12);
+  if (state.activeRoomEvent) {
+    state.activeRoomEvent.remaining = Math.max(0, Number(state.activeRoomEvent.remaining) - 1);
+    if (state.activeRoomEvent.remaining <= 0) completeCafeRoomEvent();
+  }
+  tickWarehouseAutomation();
+  if (deliveryTickCounter % 8 === 0) updateDeliveryBadge();
+}
+window.tickDeliverySystem = tickDeliverySystem;
+
+function simulateOfflineDeliveries(elapsedSeconds) {
+  ensureV107State();
+  if (!state.employees.delivery || !state.employees.warehouse || !(Number(elapsedSeconds) > 0)) return 0;
+  const speed = typeof gameSpeed === "number" && Number.isFinite(gameSpeed) ? Math.max(0.25, gameSpeed) : 1;
+  const gameHours = (elapsedSeconds * 8 * speed) / 60;
+  const orderCount = Math.min(60, Math.floor(gameHours * 0.22));
+  let totalGross = 0;
+  for (let i = 0; i < orderCount; i++) {
+    let menuSet = selectDeliveryMenuSet(true);
+    if (!menuSet.length) continue;
+    const requirements = {};
+    menuSet.forEach(menu => (menu.ingredients || []).forEach(id => { requirements[id] = (requirements[id] || 0) + 1; }));
+    const restocks = Object.entries(requirements).map(([id, need]) => {
+      const have = Number(state.ingredientStock[id]) || 0;
+      if (have >= need) return null;
+      const ingredient = getIngredientById(id);
+      if (!ingredient) return { unaffordable: true };
+      const cost = getAutoOrderCost(ingredient, Math.max(15, need - have));
+      return (Number(state.cash) || 0) - cost.cost < -1000000 ? { unaffordable: true } : { id, ingredient, cost };
+    });
+    if (restocks.some(item => item && item.unaffordable)) {
+      const basicMenu = (state.menus || []).find(menu =>
+        menu && menu.unlocked && ["americano", "espresso"].includes(menu.id)
+        && (!Array.isArray(menu.ingredients) || menu.ingredients.length === 0)
+      );
+      if (!basicMenu) continue;
+      menuSet = [basicMenu];
+      Object.keys(requirements).forEach(id => delete requirements[id]);
+    }
+    let canFulfill = true;
+    Object.entries(requirements).forEach(([id, need]) => {
+      const have = Number(state.ingredientStock[id]) || 0;
+      if (have < need) {
+        const ingredient = getIngredientById(id);
+        if (!ingredient) { canFulfill = false; return; }
+        const restock = getAutoOrderCost(ingredient, Math.max(15, need - have));
+        if ((Number(state.cash) || 0) - restock.cost < -1000000) { canFulfill = false; return; }
+        state.cash -= restock.cost;
+        state.ingredientStock[id] = Math.round((have + restock.units) * 10) / 10;
+        if (typeof window.addFreshnessStock === "function") window.addFreshnessStock(id, restock.units);
+        if (typeof window.recordSeasonFinance === "function") {
+          window.recordSeasonFinance("supplies", -restock.cost + 800);
+          window.recordSeasonFinance("logistics", -800);
+        }
+      }
+    });
+    if (!canFulfill || !Object.entries(requirements).every(([id, need]) => (Number(state.ingredientStock[id]) || 0) >= need)) continue;
+    Object.entries(requirements).forEach(([id, need]) => {
+      state.ingredientStock[id] = Math.max(0, Math.round(((Number(state.ingredientStock[id]) || 0) - need) * 10) / 10);
+      if (typeof window.consumeFreshnessIngredients === "function") {
+        for (let n = 0; n < need; n++) window.consumeFreshnessIngredients([id]);
+      }
+    });
+    const gross = menuSet.reduce((sum, menu) => sum + economy.calculateMenuSalePrice(menu), 0);
+    const fee = Math.round(gross * DELIVERY_PLATFORM_FEE);
+    const net = gross - fee;
+    state.cash += net;
+    totalGross += gross;
+    state.deliveryStats.orders += 1;
+    state.deliveryStats.grossSales += gross;
+    state.deliveryStats.platformFees += fee;
+    if (typeof window.recordSeasonFinance === "function") {
+      window.recordSeasonFinance("deliverySales", gross);
+      window.recordSeasonFinance("deliveryFees", -fee);
+    }
+    if (typeof window.recordRealismSale === "function") window.recordRealismSale(gross);
+  }
+  state.deliveryOrders = [];
+  return totalGross;
+}
+window.simulateOfflineDeliveries = simulateOfflineDeliveries;
+
+window.openWarehousePanel = () => {
+  ensureV107State();
+  const panel = document.getElementById("warehouseStatusModal");
+  const target = document.getElementById("warehouseStatusContent");
+  if (!panel || !target) return;
+  const items = (typeof INGREDIENT_CATALOG !== "undefined" ? INGREDIENT_CATALOG : []).map(ingredient => {
+    const units = Number(state.ingredientStock[ingredient.id]) || 0;
+    const incoming = (state.pendingDeliveries || []).some(delivery => delivery.items && delivery.items.some(item => item.id === ingredient.id));
+    return `<div class="flex items-center justify-between border-b border-stone-800 py-1.5 text-xs"><span>${ingredient.icon} ${ingredient.name}</span><b class="${units < 10 ? "text-rose-300" : "text-emerald-200"}">${units.toFixed(1)} ${incoming ? "· 입고 대기" : ""}</b></div>`;
+  }).join("");
+  target.innerHTML = `<p class="mb-2 text-[10px] text-stone-400">창고 직원 자동 발주는 재고 10단위 미만에서 작동합니다. 일반가 +12%, 건당 800원, 약간의 입고 대기가 적용됩니다.</p>${items}`;
+  panel.classList.remove("hidden");
+};
+
+function openCafeRoomEventPanel() {
+  ensureV107State();
+  const modal = document.getElementById("cafeEventModal");
+  if (modal) modal.classList.remove("hidden");
+}
+window.openCafeRoomEventPanel = openCafeRoomEventPanel;
+
+window.startCafeRoomEvent = type => {
+  ensureV107State();
+  if (!state.unlockedRooms.includes("right")) {
+    showToast("오른쪽 이벤트룸을 먼저 해금해 주세요.", "rose");
+    return;
+  }
+  if (state.activeRoomEvent || state.day < state.eventCooldownUntil) {
+    showToast(`이벤트 준비 중입니다. ${Math.max(1, state.eventCooldownUntil - state.day)}일 후 다시 개최할 수 있습니다.`, "rose");
+    return;
+  }
+  const materials = type === "class"
+    ? { milk: 8 }
+    : { whipping_cream: 6, french_butter: 6 };
+  const missing = Object.entries(materials).find(([id, qty]) => (Number(state.ingredientStock[id]) || 0) < qty);
+  if (missing) {
+    const ingredient = getIngredientById(missing[0]);
+    showToast(`이벤트 재료 부족: ${ingredient ? ingredient.name : missing[0]} ${missing[1]}단위 필요`, "rose");
+    return;
+  }
+  Object.entries(materials).forEach(([id, qty]) => {
+    state.ingredientStock[id] = Math.round(((Number(state.ingredientStock[id]) || 0) - qty) * 10) / 10;
+    if (typeof window.consumeFreshnessIngredients === "function") {
+      for (let i = 0; i < qty; i++) window.consumeFreshnessIngredients([id]);
+    }
+  });
+  state.activeRoomEvent = { type, remaining: 45, total: 45, startedDay: state.day };
+  const modal = document.getElementById("cafeEventModal");
+  if (modal) modal.classList.add("hidden");
+  showToast(type === "class" ? "☕ 원데이 바리스타 클래스 시작! 수강생들이 실습 중입니다." : "🎪 시즌 한정 팝업스토어 오픈!", "amber");
+  if (typeof updateHUD === "function") updateHUD();
+  if (state.playerId && typeof saveCloudProgress === "function") saveCloudProgress(false);
+};
+
+function completeCafeRoomEvent() {
+  const event = state.activeRoomEvent;
+  if (!event) return;
+  if (event.type === "class") {
+    const workshopBonus = state.roomDecor && (state.roomDecor.right || []).includes("room_right_workshop_table");
+    const reward = Math.round(420000 * (workshopBonus ? 1.2 : 1));
+    const eventRep = 2 + (state.roomDecor && (state.roomDecor.right || []).includes("room_right_handdrip_station") ? 1 : 0);
+    state.cash += reward;
+    addReputation(eventRep);
+    state.deliveryStats.events += 1;
+    if (typeof window.recordSeasonFinance === "function") window.recordSeasonFinance("sales", reward);
+    showToast(`🎓 클래스 정산 +${reward.toLocaleString()}원 · 평판 +${eventRep}`, "emerald");
+  } else {
+    const photozoneBonus = state.roomDecor && (state.roomDecor.right || []).includes("room_right_season_photozone");
+    const reward = Math.round(620000 * (photozoneBonus ? 1.2 : 1));
+    state.cash += reward;
+    state.snsViralBoostTicks = Math.max(Number(state.snsViralBoostTicks) || 0, photozoneBonus ? 900 : 600);
+    state.deliveryStats.events += 1;
+    if (state.roomDecor && (state.roomDecor.right || []).includes("room_right_handdrip_station")) addReputation(1);
+    if (typeof window.recordSeasonFinance === "function") window.recordSeasonFinance("sales", reward);
+    showToast(`🎪 팝업 정산 +${reward.toLocaleString()}원 · SNS 방문율 버프 시작`, "emerald");
+  }
+  state.activeRoomEvent = null;
+  const cooldownDays = state.roomDecor && (state.roomDecor.right || []).includes("room_right_plants_rug") ? 1 : 2;
+  state.eventCooldownUntil = (Number(state.day) || 1) + cooldownDays;
+  if (typeof updateHUD === "function") updateHUD();
+  if (state.playerId && typeof saveCloudProgress === "function") saveCloudProgress(false);
+}
+
+ensureV107State();
+
+document.addEventListener("DOMContentLoaded", () => {
+  const modal = ensureDeliveryModal();
+  const hudButton = document.getElementById("deliveryOrderCount");
+  if (hudButton) hudButton.addEventListener("click", event => {
+    event.preventDefault();
+    window.openDeliveryPanel();
+  });
+  modal.querySelectorAll("[data-delivery-close]").forEach(button => {
+    button.addEventListener("click", () => modal.classList.add("hidden"));
+  });
+});
