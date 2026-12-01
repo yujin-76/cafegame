@@ -364,8 +364,8 @@
       const elapsedRaw = Number.isFinite(timestamp) && timestamp > 0 ? now - timestamp : 0;
       state.lastActiveAt = now;
       if (elapsedRaw < OFFLINE_MIN_MS) {
-        if (!window.isServerVersionNewer) {
-          try { localStorage.setItem("metroCafeLocalSave", JSON.stringify(window.serializeCafeState())); } catch (e) { console.warn("Local timestamp save failed:", e); }
+        if (!window.isServerVersionNewer && isCafeStateReady()) {
+          try { localStorage.setItem("metroCafeLocalSave", JSON.stringify(serializeCafeState())); } catch (e) { console.warn("Local timestamp save failed:", e); }
         }
         return null;
       }
@@ -551,7 +551,6 @@
       document.getElementById("hudRegulars").textContent = `${hiredCount}명 · ${1 + state.branches.length}개점`;
       if (typeof window.updateDeliveryBadge === "function") window.updateDeliveryBadge();
       if (typeof window.updateCafeRoomControls === "function") window.updateCafeRoomControls();
-      if (typeof window.updatePropertyAccess === "function") window.updatePropertyAccess();
 
       document.getElementById("radioSeasonText").textContent = `${season.icon} ${season.name} (16일마다 계절 순환)`;
       document.getElementById("radioWeatherText").textContent = `${getWeatherLabel()}`;

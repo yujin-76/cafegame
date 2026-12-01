@@ -1557,7 +1557,7 @@
         const orders = typeof currentDeliveryOrders === "function" ? currentDeliveryOrders() : [];
         const stats = state.deliveryStats || {};
         titleEl.textContent = "🛵 배팡이츠 · 배달 주문";
-        bodyEl.innerHTML = `<section class="rounded-2xl border border-sky-700/50 bg-sky-950/30 p-3"><h3 class="font-black text-sky-200">배달 운영 현황</h3><div class="mt-2 grid grid-cols-2 gap-2 text-[10px]"><div class="rounded-lg bg-stone-900 p-2">대기 주문 <b class="float-right text-white">${orders.length}건</b></div><div class="rounded-lg bg-stone-900 p-2">누적 주문 <b class="float-right text-white">${Number(stats.orders) || 0}건</b></div><div class="rounded-lg bg-stone-900 p-2">배달 매출 <b class="float-right text-emerald-200">${Math.round(Number(stats.grossSales) || 0).toLocaleString()}원</b></div><div class="rounded-lg bg-stone-900 p-2">플랫폼 수수료 <b class="float-right text-rose-200">${Math.round(Number(stats.platformFees) || 0).toLocaleString()}원</b></div></div><button type="button" onclick="openDeliveryPanel()" class="mt-3 w-full rounded-xl bg-sky-600 py-3 text-xs font-black text-white">주문 확인 · 수동 조리·포장</button></section><p class="text-[10px] text-stone-500">자동 호출은 약 36~45초 간격, 최대 대기 2건이며 주문은 1~2잔 위주입니다. 재고가 부족하면 신규 호출을 멈춥니다.</p>`;
+        bodyEl.innerHTML = `<section class="rounded-2xl border border-sky-700/50 bg-sky-950/30 p-3"><h3 class="font-black text-sky-200">배달 운영 현황</h3><div class="mt-2 grid grid-cols-2 gap-2 text-[10px]"><div class="rounded-lg bg-stone-900 p-2">대기 주문 <b class="float-right text-white">${orders.length}건</b></div><div class="rounded-lg bg-stone-900 p-2">누적 주문 <b class="float-right text-white">${Number(stats.orders) || 0}건</b></div><div class="rounded-lg bg-stone-900 p-2">배달 매출 <b class="float-right text-emerald-200">${Math.round(Number(stats.grossSales) || 0).toLocaleString()}원</b></div><div class="rounded-lg bg-stone-900 p-2">플랫폼 수수료 <b class="float-right text-rose-200">${Math.round(Number(stats.platformFees) || 0).toLocaleString()}원</b></div></div><button type="button" onclick="openDeliveryPanel()" class="mt-3 w-full rounded-xl bg-sky-600 py-3 text-xs font-black text-white">주문 확인 · 수동 조리·포장</button></section><p class="text-[10px] text-stone-500">주문은 영업 시간 중 약 4~7건/일 도착합니다. 배달 전담 직원을 고용하면 자동 포장되며 번개 팁은 수동 포장 전용입니다.</p>`;
         return;
       } else if (activePhoneApp === "staff") {
         titleEl.textContent = "👥 직원 고용 · 급여 관리";
@@ -2199,23 +2199,3 @@
     };
 
     window.tradeAsset = (type, idx, dir, amt) => economy.tradeAsset(type, idx, dir, amt);
-
-    function renderWithModalScroll(render, context, args) {
-      const positions = Array.from(document.querySelectorAll(".overflow-y-auto, .overflow-auto"))
-        .map(element => element.scrollTop);
-      const result = render.apply(context, args);
-      Array.from(document.querySelectorAll(".overflow-y-auto, .overflow-auto"))
-        .forEach((element, index) => {
-          if (positions[index] !== undefined) element.scrollTop = positions[index];
-        });
-      return result;
-    }
-
-    const renderPosModalContent = renderPosModal;
-    renderPosModal = function (...args) {
-      return renderWithModalScroll(renderPosModalContent, this, args);
-    };
-    const renderPhoneAppContent = renderPhoneApp;
-    renderPhoneApp = function (...args) {
-      return renderWithModalScroll(renderPhoneAppContent, this, args);
-    };

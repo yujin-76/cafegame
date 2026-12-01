@@ -367,7 +367,7 @@
       state.minuteOfDay = 480;
       selectedMapLocId = locObj.id;
       if (typeof window.ensureV106State === "function") window.ensureV106State();
-      window.setCafeStateReady(true);
+      markCafeStateReady();
 
       try {
         if (db) {
@@ -387,8 +387,13 @@
       }
 
       if (!window.isServerVersionNewer) {
-        localStorage.setItem("metroCafeSession", JSON.stringify({ playerId }));
-        localStorage.setItem("metroCafeLocalSave", JSON.stringify(window.serializeCafeState()));
+        try {
+          localStorage.setItem("metroCafeSession", JSON.stringify({ playerId }));
+          localStorage.setItem("metroCafeLocalSave", JSON.stringify(serializeCafeState()));
+        } catch (e) {
+          console.error("Initial local save failed:", e);
+          showToast("기기 저장에 실패했습니다. Firebase 저장 상태를 확인해 주세요.", "rose");
+        }
       }
       isInitialLocationSelection = false;
       pendingSignupData = null;
@@ -396,7 +401,6 @@
       document.getElementById("initialMapBanner").classList.add("hidden");
       document.getElementById("mapCloseBtn").classList.remove("hidden");
       closeModal("mapModal");
-      window.setCafeStateReady(true);
 
       updateHUD();
       showToast(`🎉 '${locObj.region} ${locObj.name}'에 '${state.cafeName}' 개업 완료!`, "amber");
@@ -415,7 +419,6 @@
       const pin = document.getElementById("loginPin").value.trim();
       const errEl = document.getElementById("onboardLoadError");
       const btn = document.getElementById("loadCafeBtn");
-      const previouslyReady = window.isCafeStateReady();
 
       if (!/^[a-z0-9_]{4,16}$/.test(playerId) || !/^[0-9]{4}$/.test(pin)) {
         errEl.textContent = "사장님 아이디와 4자리 숫자 PIN을 정확히 입력하세요.";
@@ -423,10 +426,8 @@
       }
 
       btn.disabled = true;
-      btn.textContent = "로그인 중...";
+      btn.textContent = "클라우드 매장 확인 중...";
       errEl.textContent = "";
-      window.setCafeStateReady(false);
-      let loadedSuccessfully = false;
 
       try {
         let loaded = null;
@@ -483,7 +484,6 @@
         if (typeof window.ensureV106State === "function") window.ensureV106State();
         if (typeof window.ensureV1071State === "function") window.ensureV1071State();
         if (typeof window.ensureRoomDecorState === "function") window.ensureRoomDecorState();
-        if (typeof window.normalizePendingIngredientDeliveries === "function") window.normalizePendingIngredientDeliveries();
         if (!state.ownedFurniture) state.ownedFurniture = ["table_wood_2"];
         if (!state.placedFurniture) {
           state.placedFurniture = { slotLeft: "table_wood_2", slotCenter: "table_wood_2", slotRight: "table_wood_2", decorLeft: null, decorRight: null };
@@ -501,66 +501,61 @@
         }
         selectedMapLocId = state.hqLocationId;
 
-        ["onboardingModal", "loginModal", "startOverlay"].forEach(id => {
-          const overlay = document.getElementById(id);
-          if (overlay) {
-            overlay.classList.add("hidden");
-            overlay.style.display = "none";
-          }
-        });
         if (!window.isServerVersionNewer && typeof window.processOfflineProgress === "function") {
           await window.processOfflineProgress();
         }
-        window.setCafeStateReady(true);
+        markCafeStateReady();
         if (!window.isServerVersionNewer) {
-          localStorage.setItem("metroCafeSession", JSON.stringify({ playerId }));
-          localStorage.setItem("metroCafeLocalSave", JSON.stringify(window.serializeCafeState()));
-          saveCloudProgress(false).catch(error => console.error("Login cloud save failed:", error));
+          try {
+            localStorage.setItem("metroCafeSession", JSON.stringify({ playerId }));
+            localStorage.setItem("metroCafeLocalSave", JSON.stringify(serializeCafeState()));
+          } catch (e) {
+            console.error("Loaded local save failed:", e);
+            showToast("기기 저장 공간이 부족해 로컬 저장에 실패했습니다.", "rose");
+          }
         }
+        document.getElementById("onboardingModal").classList.add("hidden");
+        document.getElementById("onboardingModal").style.display = "none";
         SoundEngine.syncWeatherAudio();
         updateHUD();
         setCloudStatus("클라우드 저장을 불러왔습니다.", "synced");
         showToast(`☁️ '${state.cafeName}' 매장 데이터를 성공적으로 불러왔습니다!`, "sky");
         if (typeof window.consumeV105MigrationNotice === "function" && window.consumeV105MigrationNotice()) {
-          showToast("📢 v10.7.12 렌더링 긴급 복구 업데이트가 적용됩니다.", "amber");
+          showToast("📢 v10.7.10-fix1 로그인·저장·배달 안정화가 적용됩니다.", "amber");
         }
-        loadedSuccessfully = true;
       } catch (e) {
         console.error(e);
         setCloudStatus("매장 불러오기 실패 · Firebase 설정을 확인하세요.", "error");
         errEl.textContent = `불러오기 실패: ${e && e.message ? e.message : "아이디와 PIN을 확인하세요."}`;
       } finally {
-        if (!loadedSuccessfully) {
-          window.setCafeStateReady(previouslyReady);
-          btn.disabled = false;
-          btn.textContent = "☁️ 클라우드에서 매장 불러오기";
-        }
+        btn.disabled = false;
+        btn.textContent = "☁️ 클라우드에서 매장 불러오기";
       }
     };
 
     async function saveCloudProgress(notify = false) {
-      if (!window.isCafeStateReady()) return false;
       if (window.isServerVersionNewer) {
         if (notify) showToast("새 버전이 확인되어 이 버전에서는 저장할 수 없습니다. 지금 업데이트해 주세요.", "rose");
         return false;
       }
-      if (!state.playerId) return false;
+      if (!isCafeStateReady()) {
+        if (notify) showToast("매장 데이터를 불러오는 중입니다. 잠시 후 다시 저장해 주세요.", "amber");
+        return false;
+      }
+      if (!state.playerId) return;
       state.lastActiveAt = Date.now();
-      const serializedState = JSON.stringify(window.serializeCafeState());
+      const saveState = JSON.stringify(serializeCafeState());
       try {
-        localStorage.setItem("metroCafeLocalSave", serializedState);
-        localSaveSequence++;
+        localStorage.setItem("metroCafeLocalSave", saveState);
       } catch (e) {
         console.error("Local save failed:", e);
-        setCloudStatus("기기 저장 실패 · 저장 공간을 확인해 주세요.", "error");
-        if (notify) showToast("⚠️ 기기 저장에 실패했습니다. 저장 공간을 확인해 주세요.", "rose");
-        return false;
+        if (notify) showToast("기기 저장 공간이 부족해 로컬 저장에 실패했습니다.", "rose");
       }
 
       if (!db) {
         setCloudStatus("기기에 저장됨 · Firebase 설정 후 클라우드 동기화 가능", "not-configured");
         if (notify) showToast("💾 이 기기에 저장했습니다. js/firebase-config.js 설정 시 클라우드 동기화됩니다.", "amber");
-        return true;
+        return;
       }
       try {
         setCloudStatus("Firebase에 저장 중...", "saving");
@@ -570,7 +565,7 @@
           pin: state.pin || "",
           nickname: state.nickname,
           cafeName: state.cafeName,
-          saveState: serializedState,
+          saveState,
           updatedAt: Date.now()
         }, { merge: true });
 
@@ -587,7 +582,7 @@
         console.error("Cloud save failed:", e);
         setCloudStatus("클라우드 저장 실패 · 기기 저장은 유지됩니다.", "error");
         if (notify) showToast("⚠️ 클라우드 저장에 실패했습니다. 네트워크와 Firestore 규칙을 확인하세요.", "rose");
-        return false;
+        return;
       }
 
       let profileSyncFailed = false;
@@ -612,29 +607,15 @@
           profileSyncFailed ? "amber" : "emerald"
         );
       }
-      return true;
     }
 
-    let localSaveSequence = 0;
-    window.manualCloudSave = async () => {
-      const previousSequence = localSaveSequence;
-      const cloudSaved = await saveCloudProgress(false);
-      if (localSaveSequence !== previousSequence) {
-        showToast(
-          `${cloudSaved ? "💾 저장 완료" : "💾 기기 저장 완료 · 클라우드 동기화 실패"} · ${new Date().toLocaleTimeString()}`,
-          cloudSaved ? "emerald" : "amber"
-        );
-      } else {
-        showToast("⚠️ 저장하지 못했습니다. 로그인 상태와 저장 공간을 확인해 주세요.", "rose");
-      }
-    };
-    window.saveGame = () => saveCloudProgress(false);
+    window.manualCloudSave = () => saveCloudProgress(true);
 
     function saveOnBackground() {
-      if (!window.isCafeStateReady() || window.isServerVersionNewer || !state || !state.playerId) return;
+      if (window.isServerVersionNewer || !isCafeStateReady() || !state || !state.playerId) return;
       state.lastActiveAt = Date.now();
       try {
-        localStorage.setItem("metroCafeLocalSave", JSON.stringify(window.serializeCafeState()));
+        localStorage.setItem("metroCafeLocalSave", JSON.stringify(serializeCafeState()));
       } catch (e) {
         console.error("Background local save failed:", e);
       }
@@ -644,7 +625,7 @@
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "hidden") {
         saveOnBackground();
-      } else if (window.isCafeStateReady() && state && state.playerId && typeof window.processOfflineProgress === "function") {
+      } else if (state && state.playerId && typeof window.processOfflineProgress === "function") {
         window.processOfflineProgress().catch(error => {
           console.error("Offline settlement failed:", error);
           showToast("오프라인 정산에 실패했습니다. 저장 데이터를 확인해 주세요.", "rose");
@@ -654,14 +635,8 @@
     window.addEventListener("pagehide", saveOnBackground);
 
     window.logoutAndSwitchAccount = () => {
+      markCafeStateReady(false);
       localStorage.removeItem("metroCafeSession");
-      window.setCafeStateReady(false);
-      state.playerId = "";
-      const loadButton = document.getElementById("loadCafeBtn");
-      if (loadButton) {
-        loadButton.disabled = false;
-        loadButton.textContent = "☁️ 클라우드에서 매장 불러오기";
-      }
       closeModal("ledgerModal");
       const onboarding = document.getElementById("onboardingModal");
       onboarding.style.display = "";

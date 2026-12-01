@@ -13,7 +13,6 @@ window.getCafeStreetTrafficActors = seconds => {
     const progress = ((sec * (0.055 + index * 0.009) + index * 0.39) % 1.3 + 1.3) % 1.3;
     return {
       ...appearance,
-      appearanceIndex: index,
       direction,
       x: direction > 0 ? progress - 0.15 : 1.15 - progress,
       scale: 0.92 + index * 0.08

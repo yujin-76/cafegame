@@ -3,9 +3,9 @@
       { id: "slotLeft", x: 0.23, yRatio: 0.615, label: "창가 왼쪽 자리" },
       { id: "slotCenter", x: 0.50, yRatio: 0.615, label: "창가 중앙 자리" },
       { id: "slotRight", x: 0.77, yRatio: 0.615, label: "창가 오른쪽 자리" },
-      { id: "slotFrontLeft", x: 0.25, yRatio: 0.75, label: "홀 앞쪽 왼쪽 자리" },
-      { id: "slotFrontCenter", x: 0.50, yRatio: 0.75, label: "홀 앞쪽 중앙 자리" },
-      { id: "slotFrontRight", x: 0.75, yRatio: 0.75, label: "홀 앞쪽 오른쪽 자리" }
+      { id: "slotFrontLeft", x: 0.25, yRatio: 0.785, label: "홀 앞쪽 왼쪽 자리" },
+      { id: "slotFrontCenter", x: 0.50, yRatio: 0.785, label: "홀 앞쪽 중앙 자리" },
+      { id: "slotFrontRight", x: 0.75, yRatio: 0.785, label: "홀 앞쪽 오른쪽 자리" }
     ];
 
     function getActiveSeatSlots() {
@@ -20,7 +20,7 @@
       const anchor = getFurnitureSeatAnchors(state.placedFurniture?.[slotId])[seatSide];
       const width = Math.max(1, window.innerWidth);
       const height = Math.max(1, window.innerHeight);
-      const yRatio = slot.yRatio + (anchor.y - 16) / height;
+      const yRatio = slot.yRatio + (anchor.y - 10) / height;
       const tableDepth = 0.82 + Math.max(0, Math.min(1, (slot.yRatio - 0.53) / 0.47)) * 0.18;
       const characterDepth = 0.82 + Math.max(0, Math.min(1, (yRatio - 0.53) / 0.47)) * 0.18;
       const tableScreenX = width * 0.5 + (slot.x * width - width * 0.5) * tableDepth;
@@ -50,8 +50,16 @@
     }
 
     function setHallExitRoute(customer) {
-      const doorExitX = getMainHallWorldXAtScreenX(25 / Math.max(1, window.innerWidth), 0.74);
-      customer.routeWaypoints = [{ x: doorExitX, y: 0.74 }];
+      const aisleY = 0.70;
+      const side = customer.x < 0.5 ? 1 : -1;
+      const sideX = Math.max(0.06, Math.min(0.94, customer.x + side * 0.105));
+      const doorExitX = getMainHallWorldXAtScreenX(25 / Math.max(1, window.innerWidth), aisleY);
+      customer.routeWaypoints = [
+        { x: sideX, y: customer.yRatio },
+        { x: sideX, y: aisleY },
+        { x: 0.50, y: aisleY },
+        { x: doorExitX, y: 0.74 }
+      ];
     }
 
     function advanceCustomerRoute(customer, dt, speed) {
@@ -303,12 +311,12 @@
           c.room = "left";
           const roomExitX = Math.max(0, 1 - 25 / Math.max(1, window.innerWidth));
           c.x = Math.min(roomExitX, c.x + 0.20 * dt);
-          c.yRatio = 0.82;
+          c.yRatio = 0.74;
           if (c.x >= roomExitX) {
             c.roomStage = "hall_entry";
             c.room = "center";
-            c.x = getMainHallWorldXAtScreenX(25 / Math.max(1, window.innerWidth), 0.82);
-            c.yRatio = 0.82;
+            c.x = getMainHallWorldXAtScreenX(25 / Math.max(1, window.innerWidth), c.yRatio);
+            c.yRatio = 0.74;
             setHallEntryRoute(c);
           }
           continue;
@@ -318,7 +326,7 @@
           const rightEntryX = Math.max(0, 1 - 25 / Math.max(1, window.innerWidth));
           c.x = Math.max(0.105, c.x - 0.20 * dt);
           const corridorProgress = Math.max(0, Math.min(1, (c.x - 0.105) / Math.max(0.001, rightEntryX - 0.105)));
-          c.yRatio = 0.83 - 0.03 * corridorProgress;
+          c.yRatio = 0.74 - 0.04 * corridorProgress;
           if (c.x <= 0.105) {
             c.exitDoorTimer = (Number(c.exitDoorTimer) || 0) + dt;
             if (c.exitDoorTimer >= 0.35) activeCustomers.splice(i, 1);

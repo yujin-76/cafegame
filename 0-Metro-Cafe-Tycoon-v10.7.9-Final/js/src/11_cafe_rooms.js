@@ -1,4 +1,4 @@
-// Three-room navigation, entrance pickup area, and event-room visuals.
+// v10.7.9 three-room navigation, entrance pickup area, and event-room visuals.
 const CAFE_ROOM_ORDER = ["left", "center", "right"];
 const CAFE_ROOM_LABELS = {
   left: "🚪 현관 · 배달 픽업존",
@@ -207,17 +207,11 @@ window.takeCafeRoomPickupBag = () => {
   roomPickupBags--;
   return true;
 };
-window.spawnCafeRoomRider = orderId => {
-  const now = performance.now() / 1000;
-  if (orderId && roomTravelers.some(traveler => traveler.orderId === orderId)) return;
-  const duration = orderId ? 5.2 : 7.2;
-  const queuedRiders = roomTravelers.filter(traveler =>
-    now - traveler.startedAt < (traveler.orderId ? 5.2 : 7.2)
-  ).length;
+window.spawnCafeRoomRider = () => {
+  const queuedRiders = roomTravelers.filter(traveler => performance.now() / 1000 - traveler.startedAt < 7.2).length;
   roomTravelers.push({
     kind: "rider",
-    ...(orderId ? { orderId: String(orderId) } : {}),
-    startedAt: now + queuedRiders * duration,
+    startedAt: performance.now() / 1000 + queuedRiders * 7.2,
     pickupDone: false,
     hasPickupBag: false
   });

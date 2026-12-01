@@ -194,7 +194,7 @@
       const dt = Math.min(0.1, (now - lastFrameTime) / 1000);
       lastFrameTime = now;
 
-      if (state.playerId && window.isCafeStateReady() && !window.isForcedVersionPause) {
+      if (state.playerId && !window.isForcedVersionPause) {
         const spd = typeof gameSpeed === "number" ? gameSpeed : 1;
         const minuteOfDay = Number(state.minuteOfDay);
         state.minuteOfDay = Number.isFinite(minuteOfDay) ? minuteOfDay : 480;
@@ -211,11 +211,7 @@
         }
       }
       if (!window.isForcedVersionPause) updateCustomers(dt);
-      try {
-        cafeRenderer.draw(now);
-      } catch (err) {
-        console.error("Cafe canvas render failed:", err);
-      }
+      cafeRenderer.draw(now);
       if (typeof window.cleanupSnsComplaints === "function") window.cleanupSnsComplaints();
       requestAnimationFrame(mainLoop);
     }

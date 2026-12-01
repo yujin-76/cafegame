@@ -1,5 +1,5 @@
 // v10.6 part 1: operating costs, stock holding, offline settlement and ingredient freshness.
-const CLIENT_VERSION = "10.7.12";
+const CLIENT_VERSION = "10.7.10-fix1";
 const FRESH_INGREDIENT_LIFE = {
   milk: 5,
   oat_milk: 6,
@@ -812,6 +812,82 @@ const HANDS_ON_TUTORIAL_MISSIONS = [
     if (typeof window.switchPosTab === "function") window.switchPosTab("menu");
   };
 
+  function drawPasserbyHead(ctx, x, headY, seed, isNight, weather, cupRaised, riderHelmet = false) {
+    const scale = 1 + (seed % 3) * 0.08;
+    const radius = 8 * scale;
+    const hair = ["#292524", "#44403c", "#78350f", "#1e293b"][Math.floor(seed * 1000) % 4];
+    ctx.fillStyle = hair;
+    ctx.beginPath();
+    ctx.arc(x, headY, radius, Math.PI, 0);
+    ctx.lineTo(x + radius, headY + 2);
+    ctx.quadraticCurveTo(x, headY + 8, x - radius, headY + 2);
+    ctx.fill();
+    if (seed > 0.7) {
+      ctx.fillStyle = isNight ? "#1e293b" : "#334155";
+      ctx.beginPath();
+      ctx.ellipse(x, headY - 5, radius + 3, 3, 0, Math.PI, 0);
+      ctx.fill();
+    }
+    if (riderHelmet) {
+      ctx.fillStyle = "#facc15";
+      ctx.beginPath();
+      ctx.arc(x, headY - 2, radius + 3, Math.PI, 0);
+      ctx.lineTo(x + radius + 5, headY + 1);
+      ctx.lineTo(x - radius - 5, headY + 1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#1f2937";
+      ctx.fillRect(x - radius - 4, headY + 1, (radius + 4) * 2, 2);
+    }
+    if (weather === "rain") {
+      ctx.fillStyle = isNight ? "rgba(30, 41, 59, 0.92)" : "rgba(59, 130, 246, 0.88)";
+      ctx.beginPath();
+      ctx.arc(x, headY - 8, radius + 9, Math.PI, 0);
+      ctx.quadraticCurveTo(x, headY - 13, x - radius - 9, headY - 8);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(226, 232, 240, 0.65)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x, headY - 8);
+      ctx.lineTo(x, headY + 4);
+      ctx.stroke();
+    }
+    if (cupRaised) {
+      const cupY = headY + 5;
+      ctx.fillStyle = isNight ? "#fef3c7" : "#fff7ed";
+      ctx.fillRect(x + 10, cupY, 8, 8);
+      ctx.fillStyle = "#92400e";
+      ctx.fillRect(x + 11, cupY + 1, 6, 2);
+      ctx.fillStyle = "#f8fafc";
+      ctx.fillRect(x + 12, cupY - 2, 4, 2);
+    }
+  }
+  window.drawCafePassersby = (ctx, w, h, sec, isNight, weather) => {
+    if (!ctx || !w || !h) return;
+    const top = h * 0.81;
+    const bottom = h * 0.98;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, top, w, bottom - top);
+    ctx.clip();
+    ctx.globalAlpha = isNight ? 0.88 : 0.95;
+    const ambientPeriod = Math.floor(sec / 5.5);
+    const ambientPhase = (sec % 5.5) / 5.5;
+    const direction = ambientPeriod % 2 === 0 ? 1 : -1;
+    const ambientX = direction > 0 ? -20 + ambientPhase * (w + 40) : w + 20 - ambientPhase * (w + 40);
+    drawPasserbyHead(ctx, ambientX, h * 0.91, (ambientPeriod * 0.37) % 1, isNight, weather, false);
+
+    const active = (typeof window.getCafePasserbyEvents === "function" ? window.getCafePasserbyEvents() : [])
+      .filter(event => Date.now() - Number(event.startedAt) < 5200);
+    active.forEach(event => {
+      const elapsed = Math.max(0, (Date.now() - Number(event.startedAt)) / 1000);
+      const pickupX = w * 0.68;
+      const x = elapsed < 1.25 ? pickupX : Math.min(w + 30, pickupX + (elapsed - 1.25) * 62);
+      const deliveryPickup = event.type === "delivery";
+      drawPasserbyHead(ctx, x, h * 0.91, Number(event.seed) || 0.5, isNight, weather, elapsed >= 1.25 && !deliveryPickup, deliveryPickup);
+    });
+    ctx.restore();
+  };
   window.getCafePasserbyEvents = () => {
     if (!Array.isArray(state.passersby)) state.passersby = [];
     const now = Date.now();

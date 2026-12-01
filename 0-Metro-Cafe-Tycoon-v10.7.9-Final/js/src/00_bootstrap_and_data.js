@@ -101,7 +101,7 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
     //  - 상권 매출배율(mult)이 높을수록(강남·성수 등) 각 구간의 상단 배수를 적용합니다.
     //  - 신규 가입 초기 개업 보증금은 시작 자본(800만 원)에 맞춰 기존 값(openingDeposit)을 유지합니다.
     //  - 지점·건물의 16일 정산 수익은 기존 월세(legacyRent) 기준을 유지해 수익 인플레이션 없이 "지출"만 키웁니다.
-    const GAME_VERSION = "10.7.12";
+    const GAME_VERSION = "10.7.10-fix1";
     (function applyRealEstateRepriceV105() {
       const mults = METRO_LOCATIONS.map(l => l.mult);
       const lo = Math.min(...mults);
@@ -258,7 +258,6 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
       seasonReports: [],
       ingredientCart: [],
       pendingDeliveries: [],
-      deliveryServiceEnabled: true,
       hqLocationId: "incheon_guwol",
       activeViewLocationId: null,
       branches: [],
@@ -274,7 +273,6 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
       freshness: {},
       stockHoldDays: {},
       buildings: [],
-      buildingLevels: {},
       menus: JSON.parse(JSON.stringify(MENU_CATALOG)),
       signatureMenuId: null,
       upgrades: JSON.parse(JSON.stringify(UPGRADE_CATALOG)),
@@ -351,39 +349,52 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
     };
 
     let cafeStateReady = false;
-    function serializeCafeState(source = state) {
-      const ancestors = new WeakSet();
-      const historyKeys = new Set(["toastHistory", "messages", "seasonReports", "snsPosts", "completedOrders", "completedDeliveries"]);
-      function copy(value, key = "") {
+
+    function isCafeStateReady() {
+      return cafeStateReady;
+    }
+
+    function markCafeStateReady(ready = true) {
+      cafeStateReady = ready;
+    }
+
+    function serializeCafeState() {
+      const activeObjects = new WeakSet();
+      const historyKey = /(?:history|logs|notifications|completed|reports|messages|posts|events|news|toast)/i;
+
+      function clean(value, key = "") {
         if (value === null || typeof value === "string" || typeof value === "boolean") return value;
         if (typeof value === "number") return Number.isFinite(value) ? value : null;
-        if (typeof value !== "object" || (typeof Node !== "undefined" && value instanceof Node)) return undefined;
-        if (ancestors.has(value)) return undefined;
-        ancestors.add(value);
+        if (typeof value === "undefined" || typeof value === "function" || typeof value === "symbol" || typeof value === "bigint") return undefined;
+        if (typeof value !== "object") return undefined;
+        if (typeof value.nodeType === "number" && typeof value.nodeName === "string" && typeof value.cloneNode === "function") return undefined;
+        if (value instanceof Date) return Number.isNaN(value.getTime()) ? undefined : value.toISOString();
+        if (activeObjects.has(value)) return undefined;
+
+        const isArray = Array.isArray(value);
+        const prototype = Object.getPrototypeOf(value);
+        if (!isArray && prototype !== Object.prototype && prototype !== null) return undefined;
+
+        activeObjects.add(value);
         let result;
-        if (Array.isArray(value)) {
-          const entries = historyKeys.has(key) ? value.slice(0, 30) : value;
-          result = entries.map(item => copy(item)).filter(item => item !== undefined);
+        if (isArray) {
+          result = value.map(item => clean(item)).filter(item => item !== undefined);
+          if (historyKey.test(key)) result = result.slice(0, 30);
         } else {
-          const prototype = Object.getPrototypeOf(value);
-          if (prototype !== Object.prototype && prototype !== null) {
-            ancestors.delete(value);
-            return undefined;
-          }
           result = {};
-          Object.keys(value).forEach(name => {
-            const item = copy(value[name], name);
-            if (item !== undefined) result[name] = item;
+          Object.keys(value).forEach(property => {
+            const descriptor = Object.getOwnPropertyDescriptor(value, property);
+            if (!descriptor || !Object.prototype.hasOwnProperty.call(descriptor, "value")) return;
+            const cleaned = clean(descriptor.value, property);
+            if (cleaned !== undefined) result[property] = cleaned;
           });
         }
-        ancestors.delete(value);
+        activeObjects.delete(value);
         return result;
       }
-      return copy(source) || {};
+
+      return clean(state);
     }
-    window.serializeCafeState = () => serializeCafeState();
-    window.isCafeStateReady = () => cafeStateReady;
-    window.setCafeStateReady = ready => { cafeStateReady = ready === true; };
 
     const SEASONS = [
       { name: "봄", icon: "🌸", color: "#f9a8d4" },

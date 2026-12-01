@@ -92,9 +92,9 @@ function ensureV105State() {
       id: `msg_v105_notice_${Date.now()}`,
       category: "notice",
       unread: true,
-      sender: "v10.7.12 렌더링 긴급 복구 안내",
+      sender: "v10.7.10-fix1 로그인·저장·배달 안정화 안내",
       time: `${state.day || 1}일차`,
-      text: "캔버스 렌더링 예외를 수정해 메인 게임 화면 블랙아웃 문제를 복구했습니다."
+      text: "로그인 직후 매장 진입, 안전한 세이브, 배달 포장 중복 및 정산 금액을 안정화했습니다."
     });
   }
 }
@@ -285,12 +285,11 @@ function renderIngredientSubscriptions() {
         <div class="mt-1 text-[10px] text-stone-400">3개 품목 단위로 요금이 2배씩 오릅니다 (1~2종 0원 · 3~5종 2,000원 · 6~8종 4,000원 · 9~11종 8,000원…). 다음 구간(${nextTierCount}종~): ${nextTierFee.toLocaleString()}원/종</div>
       </div>
       <div class="mb-2 flex items-center justify-between">
-        <div><div class="text-[11px] font-black text-violet-200">🔁 식자재 자동 보충 구독 (한도 없음)</div><div class="text-[10px] text-stone-400">재고 15단위 이하 선제 주문 · 정기 계약 단가 -10% · 배달비 0원 · 16일 정산 구독료</div></div>
-        <button type="button" onclick="toggleAllIngredientSubscriptions()" class="shrink-0 rounded-lg bg-violet-700 px-2 py-1.5 text-[10px] font-black text-white">전체 구독 ON</button>
+        <div><div class="text-[11px] font-black text-violet-200">🔁 식자재 자동 보충 구독 (한도 없음)</div><div class="text-[10px] text-stone-400">기준 이하 자동 주문 · 정기 계약 단가 -10% · 배달비 0원 · 16일 정산 구독료</div></div>
       </div>
       <div class="grid grid-cols-1 gap-1 sm:grid-cols-2">
         ${INGREDIENT_CATALOG.map(ingredient => {
-          const sub = state.ingredientSubscriptions[ingredient.id] || { enabled: false, threshold: 15, target: 32 };
+          const sub = state.ingredientSubscriptions[ingredient.id] || { enabled: false, threshold: 8, target: 32 };
           const unitLabel = ingredient.unitLabel || "잔";
           return `<div class="flex items-center justify-between gap-2 rounded-xl border border-stone-800 bg-stone-950/80 px-2 py-1.5 text-[10px]"><span class="min-w-0 truncate">${ingredient.icon} ${ingredient.name} <b class="text-stone-400">${Number((Number(state.ingredientStock[ingredient.id]) || 0).toFixed(1))}${unitLabel}</b></span><span class="flex shrink-0 items-center gap-1"><button onclick="adjustIngredientSubscription('${ingredient.id}','threshold',-4)" class="rounded bg-stone-800 px-1.5">−</button><span class="text-stone-300">≤${sub.threshold}${unitLabel}</span><button onclick="adjustIngredientSubscription('${ingredient.id}','threshold',4)" class="rounded bg-stone-800 px-1.5">+</button><button onclick="toggleIngredientSubscription('${ingredient.id}')" class="rounded-lg px-2 py-1 font-black ${sub.enabled ? "bg-emerald-600 text-white" : "bg-stone-800 text-stone-400"}">${sub.enabled ? "ON" : "OFF"}</button></span></div>`;
         }).join("")}
@@ -300,7 +299,7 @@ function renderIngredientSubscriptions() {
 
 window.toggleIngredientSubscription = (id) => {
   ensureExpansionState();
-  const sub = state.ingredientSubscriptions[id] || { threshold: 15, target: 32, enabled: false };
+  const sub = state.ingredientSubscriptions[id] || { threshold: 8, target: 32, enabled: false };
   const beforeCount = Object.values(state.ingredientSubscriptions).filter(item => item && item.enabled).length;
   sub.enabled = !sub.enabled;
   state.ingredientSubscriptions[id] = sub;
@@ -316,23 +315,11 @@ window.toggleIngredientSubscription = (id) => {
 };
 window.adjustIngredientSubscription = (id, field, delta) => {
   ensureExpansionState();
-  const sub = state.ingredientSubscriptions[id] || { threshold: 15, target: 32, enabled: false };
+  const sub = state.ingredientSubscriptions[id] || { threshold: 8, target: 32, enabled: false };
   sub[field] = Math.max(4, Math.min(72, (Number(sub[field]) || 0) + delta));
   if (sub.target <= sub.threshold) sub.target = Math.min(80, sub.threshold + 8);
   state.ingredientSubscriptions[id] = sub;
   renderPhoneApp();
-};
-window.toggleAllIngredientSubscriptions = () => {
-  ensureExpansionState();
-  INGREDIENT_CATALOG.forEach(ingredient => {
-    const sub = state.ingredientSubscriptions[ingredient.id] || { threshold: 15, target: 32, enabled: false };
-    sub.enabled = true;
-    state.ingredientSubscriptions[ingredient.id] = sub;
-  });
-  showToast(`🔁 전체 식자재 ${INGREDIENT_CATALOG.length}종 구독을 활성화했습니다.`, "emerald");
-  updateHUD();
-  renderPhoneApp();
-  saveCloudProgress(false);
 };
 
 function tickAutoSubscriptions() {
@@ -343,9 +330,7 @@ function tickAutoSubscriptions() {
     if (!sub || !sub.enabled) return;
     const stock = Number(state.ingredientStock[ingredient.id]) || 0;
     if (stock > sub.threshold) return;
-    const incoming = (state.pendingDeliveries || []).some(delivery =>
-      delivery && Array.isArray(delivery.items) && delivery.items.some(item => item && item.id === ingredient.id)
-    );
+    const incoming = (state.pendingDeliveries || []).some(delivery => delivery.items.some(item => item.id === ingredient.id));
     if (incoming) return;
     const cap = economy.getIngredientCapacity(ingredient.id);
     const current = economy.getCommittedIngredientUnits(ingredient.id);
@@ -837,8 +822,8 @@ window.buyMarketingCampaign = (id) => {
   saveCloudProgress(false);
 };
 
-// ==================== v10.7.12 캔버스 렌더링 긴급 복구 패치노트 ====================
-const PATCH_NOTES_VERSION = "10.7.12";
+// ==================== v10.7.10-fix1 로그인·저장·배달 안정화 패치노트 ====================
+const PATCH_NOTES_VERSION = "10.7.10-fix1";
 let patchNotesAutoShown = false;
 
 function readSeenPatchVersion() {
