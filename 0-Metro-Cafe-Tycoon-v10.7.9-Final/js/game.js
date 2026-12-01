@@ -101,7 +101,7 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
     //  - 상권 매출배율(mult)이 높을수록(강남·성수 등) 각 구간의 상단 배수를 적용합니다.
     //  - 신규 가입 초기 개업 보증금은 시작 자본(800만 원)에 맞춰 기존 값(openingDeposit)을 유지합니다.
     //  - 지점·건물의 16일 정산 수익은 기존 월세(legacyRent) 기준을 유지해 수익 인플레이션 없이 "지출"만 키웁니다.
-    const GAME_VERSION = "10.7.10";
+    const GAME_VERSION = "10.7.11";
     (function applyRealEstateRepriceV105() {
       const mults = METRO_LOCATIONS.map(l => l.mult);
       const lo = Math.min(...mults);
@@ -840,7 +840,7 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
       const anchor = getFurnitureSeatAnchors(state.placedFurniture?.[slotId])[seatSide];
       const width = Math.max(1, window.innerWidth);
       const height = Math.max(1, window.innerHeight);
-      const yRatio = slot.yRatio + (anchor.y - 10) / height;
+      const yRatio = slot.yRatio + (anchor.y - 16) / height;
       const tableDepth = 0.82 + Math.max(0, Math.min(1, (slot.yRatio - 0.53) / 0.47)) * 0.18;
       const characterDepth = 0.82 + Math.max(0, Math.min(1, (yRatio - 0.53) / 0.47)) * 0.18;
       const tableScreenX = width * 0.5 + (slot.x * width - width * 0.5) * tableDepth;
@@ -1123,12 +1123,12 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
           c.room = "left";
           const roomExitX = Math.max(0, 1 - 25 / Math.max(1, window.innerWidth));
           c.x = Math.min(roomExitX, c.x + 0.20 * dt);
-          c.yRatio = 0.74;
+          c.yRatio = 0.82;
           if (c.x >= roomExitX) {
             c.roomStage = "hall_entry";
             c.room = "center";
-            c.x = getMainHallWorldXAtScreenX(25 / Math.max(1, window.innerWidth), c.yRatio);
-            c.yRatio = 0.74;
+            c.x = getMainHallWorldXAtScreenX(25 / Math.max(1, window.innerWidth), 0.82);
+            c.yRatio = 0.82;
             setHallEntryRoute(c);
           }
           continue;
@@ -1138,7 +1138,7 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
           const rightEntryX = Math.max(0, 1 - 25 / Math.max(1, window.innerWidth));
           c.x = Math.max(0.105, c.x - 0.20 * dt);
           const corridorProgress = Math.max(0, Math.min(1, (c.x - 0.105) / Math.max(0.001, rightEntryX - 0.105)));
-          c.yRatio = 0.74 - 0.04 * corridorProgress;
+          c.yRatio = 0.83 - 0.03 * corridorProgress;
           if (c.x <= 0.105) {
             c.exitDoorTimer = (Number(c.exitDoorTimer) || 0) + dt;
             if (c.exitDoorTimer >= 0.35) activeCustomers.splice(i, 1);
@@ -5971,7 +5971,7 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
         setCloudStatus("클라우드 저장을 불러왔습니다.", "synced");
         showToast(`☁️ '${state.cafeName}' 매장 데이터를 성공적으로 불러왔습니다!`, "sky");
         if (typeof window.consumeV105MigrationNotice === "function" && window.consumeV105MigrationNotice()) {
-          showToast("📢 v10.7.10 안정화 업데이트가 적용됩니다.", "amber");
+          showToast("📢 v10.7.11 시각·동선 안정화 업데이트가 적용됩니다.", "amber");
         }
         loadedSuccessfully = true;
       } catch (e) {
@@ -6606,9 +6606,9 @@ function ensureV105State() {
       id: `msg_v105_notice_${Date.now()}`,
       category: "notice",
       unread: true,
-      sender: "v10.7.10 안정화 업데이트 안내",
+      sender: "v10.7.11 시각·동선 안정화 안내",
       time: `${state.day || 1}일차`,
-      text: "로그인·저장, 식자재 배송·구독, 배달 정산, 건물 관리, 손님 동선 및 창밖 연출 안정화 수정이 적용되었습니다."
+      text: "배달 봉투·라이더 수령 연출, 통유리창 트래픽·날씨, 착석 깊이 정렬, 현관 픽업존 겹침 문제가 개선되었습니다."
     });
   }
 }
@@ -7351,8 +7351,8 @@ window.buyMarketingCampaign = (id) => {
   saveCloudProgress(false);
 };
 
-// ==================== v10.7.10 안정화 패치노트 ====================
-const PATCH_NOTES_VERSION = "10.7.10";
+// ==================== v10.7.11 시각·동선 안정화 패치노트 ====================
+const PATCH_NOTES_VERSION = "10.7.11";
 let patchNotesAutoShown = false;
 
 function readSeenPatchVersion() {
@@ -7404,7 +7404,7 @@ window.syncPatchNotesBadge = () => {
 
 
 // v10.6 part 1: operating costs, stock holding, offline settlement and ingredient freshness.
-const CLIENT_VERSION = "10.7.10";
+const CLIENT_VERSION = "10.7.11";
 const FRESH_INGREDIENT_LIFE = {
   milk: 5,
   oat_milk: 6,
@@ -8217,82 +8217,6 @@ const HANDS_ON_TUTORIAL_MISSIONS = [
     if (typeof window.switchPosTab === "function") window.switchPosTab("menu");
   };
 
-  function drawPasserbyHead(ctx, x, headY, seed, isNight, weather, cupRaised, riderHelmet = false) {
-    const scale = 1 + (seed % 3) * 0.08;
-    const radius = 8 * scale;
-    const hair = ["#292524", "#44403c", "#78350f", "#1e293b"][Math.floor(seed * 1000) % 4];
-    ctx.fillStyle = hair;
-    ctx.beginPath();
-    ctx.arc(x, headY, radius, Math.PI, 0);
-    ctx.lineTo(x + radius, headY + 2);
-    ctx.quadraticCurveTo(x, headY + 8, x - radius, headY + 2);
-    ctx.fill();
-    if (seed > 0.7) {
-      ctx.fillStyle = isNight ? "#1e293b" : "#334155";
-      ctx.beginPath();
-      ctx.ellipse(x, headY - 5, radius + 3, 3, 0, Math.PI, 0);
-      ctx.fill();
-    }
-    if (riderHelmet) {
-      ctx.fillStyle = "#facc15";
-      ctx.beginPath();
-      ctx.arc(x, headY - 2, radius + 3, Math.PI, 0);
-      ctx.lineTo(x + radius + 5, headY + 1);
-      ctx.lineTo(x - radius - 5, headY + 1);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = "#1f2937";
-      ctx.fillRect(x - radius - 4, headY + 1, (radius + 4) * 2, 2);
-    }
-    if (weather === "rain") {
-      ctx.fillStyle = isNight ? "rgba(30, 41, 59, 0.92)" : "rgba(59, 130, 246, 0.88)";
-      ctx.beginPath();
-      ctx.arc(x, headY - 8, radius + 9, Math.PI, 0);
-      ctx.quadraticCurveTo(x, headY - 13, x - radius - 9, headY - 8);
-      ctx.fill();
-      ctx.strokeStyle = "rgba(226, 232, 240, 0.65)";
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(x, headY - 8);
-      ctx.lineTo(x, headY + 4);
-      ctx.stroke();
-    }
-    if (cupRaised) {
-      const cupY = headY + 5;
-      ctx.fillStyle = isNight ? "#fef3c7" : "#fff7ed";
-      ctx.fillRect(x + 10, cupY, 8, 8);
-      ctx.fillStyle = "#92400e";
-      ctx.fillRect(x + 11, cupY + 1, 6, 2);
-      ctx.fillStyle = "#f8fafc";
-      ctx.fillRect(x + 12, cupY - 2, 4, 2);
-    }
-  }
-  window.drawCafePassersby = (ctx, w, h, sec, isNight, weather) => {
-    if (!ctx || !w || !h) return;
-    const top = h * 0.81;
-    const bottom = h * 0.98;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, top, w, bottom - top);
-    ctx.clip();
-    ctx.globalAlpha = isNight ? 0.88 : 0.95;
-    const ambientPeriod = Math.floor(sec / 5.5);
-    const ambientPhase = (sec % 5.5) / 5.5;
-    const direction = ambientPeriod % 2 === 0 ? 1 : -1;
-    const ambientX = direction > 0 ? -20 + ambientPhase * (w + 40) : w + 20 - ambientPhase * (w + 40);
-    drawPasserbyHead(ctx, ambientX, h * 0.91, (ambientPeriod * 0.37) % 1, isNight, weather, false);
-
-    const active = (typeof window.getCafePasserbyEvents === "function" ? window.getCafePasserbyEvents() : [])
-      .filter(event => Date.now() - Number(event.startedAt) < 5200);
-    active.forEach(event => {
-      const elapsed = Math.max(0, (Date.now() - Number(event.startedAt)) / 1000);
-      const pickupX = w * 0.68;
-      const x = elapsed < 1.25 ? pickupX : Math.min(w + 30, pickupX + (elapsed - 1.25) * 62);
-      const deliveryPickup = event.type === "delivery";
-      drawPasserbyHead(ctx, x, h * 0.91, Number(event.seed) || 0.5, isNight, weather, elapsed >= 1.25 && !deliveryPickup, deliveryPickup);
-    });
-    ctx.restore();
-  };
   window.getCafePasserbyEvents = () => {
     if (!Array.isArray(state.passersby)) state.passersby = [];
     const now = Date.now();
@@ -8647,13 +8571,13 @@ function ensureV107State() {
   state.deliveryOrders = state.deliveryOrders.filter(order => order && typeof order === "object" && Array.isArray(order.items))
     .map(order => ({
       ...order,
-      status: order.status === "waiting" ? "waiting" : "expired",
+      status: order.status === "waiting" || order.status === "packed" ? order.status : "expired",
       remaining: Math.max(0, Number(order.remaining) || 0),
       deadline: Math.max(1, Number(order.deadline) || DELIVERY_ORDER_DEADLINE),
       items: order.items.filter(item => item && typeof item === "object" && item.menuId).map(item => ({
         menuId: String(item.menuId), name: String(item.name || "메뉴"), qty: Math.max(1, Math.floor(Number(item.qty) || 1))
       }))
-    })).filter(order => order.status === "waiting" && order.items.length).slice(0, 2);
+    })).filter(order => ["waiting", "packed"].includes(order.status) && order.items.length).slice(0, 2);
   state.deliveryStaffCount = Math.max(0, Math.floor(Number(state.deliveryStaffCount) || (state.employees && state.employees.delivery ? 1 : 0)));
   state.warehouseStaffCount = Math.max(0, Math.floor(Number(state.warehouseStaffCount) || (state.employees && state.employees.warehouse ? 1 : 0)));
   state.deliveryStats = state.deliveryStats && typeof state.deliveryStats === "object" ? state.deliveryStats : {};
@@ -8755,15 +8679,15 @@ function settleDeliveryOrder(order, { manual = false, alreadyPacked = false } = 
   order.gross = gross;
   order.fee = fee;
   order.tip = tip;
-  state.deliveryOrders = state.deliveryOrders.filter(item => item.status === "waiting");
+  state.deliveryOrders = state.deliveryOrders.filter(item => item.status === "waiting" || item.status === "packed");
   if (manual) {
-    deliveryCompletionBanner = `✅ 라이더 배차 및 포장 완료! (+순수익 ${net.toLocaleString()}원 정산)`;
+    deliveryCompletionBanner = `✅ 라이더가 주문을 수령했습니다! (+순수익 ${net.toLocaleString()}원 정산)`;
     playDeliveryConfirmationChime();
     showToast(`✅ 라이더 배차 및 포장 완료 · 순수익 ${net.toLocaleString()}원 정산`, "emerald");
   } else if (!window.isOfflineSettlement) {
     showToast(`🛵 배달 완료 · 판매가 115% 정산 후 수수료 15% 차감 ${net.toLocaleString()}원 입금`, "sky");
   }
-  if (typeof window.notifyDeliveryPickup === "function") window.notifyDeliveryPickup({ packageCount: 1 });
+  if (!alreadyPacked && typeof window.notifyDeliveryPickup === "function") window.notifyDeliveryPickup({ packageCount: 1 });
   if (typeof updateHUD === "function") updateHUD();
   updateDeliveryBadge();
   if (!window.isOfflineSettlement && state.playerId && typeof saveCloudProgress === "function") saveCloudProgress(false);
@@ -8887,15 +8811,20 @@ window.packDeliveryOrder = id => {
     return;
   }
   order.status = "packed";
-  state.deliveryOrders = state.deliveryOrders.filter(item => item.status === "waiting");
-  if (settleDeliveryOrder(order, { manual: true, alreadyPacked: true })) {
-    deliveryTray = {};
-    renderDeliveryOrders();
-  } else {
-    order.status = "waiting";
-    state.deliveryOrders.unshift(order);
-    renderDeliveryOrders();
-  }
+  deliveryTray = {};
+  if (typeof window.spawnCafeRoomRider === "function") window.spawnCafeRoomRider(order.id);
+  renderDeliveryOrders();
+  updateDeliveryBadge();
+  if (state.playerId && typeof saveCloudProgress === "function") saveCloudProgress(false);
+};
+window.completePackedDeliveryOrder = id => {
+  const order = state.deliveryOrders.find(item => item && item.id === id && item.status === "packed");
+  if (!order) return false;
+  if (settleDeliveryOrder(order, { manual: true, alreadyPacked: true })) return true;
+  order.status = "waiting";
+  showToast("재고 부족으로 배달 픽업을 완료하지 못했습니다. 주문을 다시 확인해 주세요.", "rose");
+  updateDeliveryBadge();
+  return false;
 };
 window.openDeliveryApp = () => window.openDeliveryPanel();
 
@@ -9174,7 +9103,7 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 
-// v10.7.9 three-room navigation, entrance pickup area, and event-room visuals.
+// Three-room navigation, entrance pickup area, and event-room visuals.
 const CAFE_ROOM_ORDER = ["left", "center", "right"];
 const CAFE_ROOM_LABELS = {
   left: "🚪 현관 · 배달 픽업존",
@@ -9383,11 +9312,17 @@ window.takeCafeRoomPickupBag = () => {
   roomPickupBags--;
   return true;
 };
-window.spawnCafeRoomRider = () => {
-  const queuedRiders = roomTravelers.filter(traveler => performance.now() / 1000 - traveler.startedAt < 7.2).length;
+window.spawnCafeRoomRider = orderId => {
+  const now = performance.now() / 1000;
+  if (orderId && roomTravelers.some(traveler => traveler.orderId === orderId)) return;
+  const duration = orderId ? 5.2 : 7.2;
+  const queuedRiders = roomTravelers.filter(traveler =>
+    now - traveler.startedAt < (traveler.orderId ? 5.2 : 7.2)
+  ).length;
   roomTravelers.push({
     kind: "rider",
-    startedAt: performance.now() / 1000 + queuedRiders * 7.2,
+    ...(orderId ? { orderId: String(orderId) } : {}),
+    startedAt: now + queuedRiders * duration,
     pickupDone: false,
     hasPickupBag: false
   });

@@ -92,9 +92,9 @@ function ensureV105State() {
       id: `msg_v105_notice_${Date.now()}`,
       category: "notice",
       unread: true,
-      sender: "v10.7.10 안정화 업데이트 안내",
+      sender: "v10.7.11 시각·동선 안정화 안내",
       time: `${state.day || 1}일차`,
-      text: "로그인·저장, 식자재 배송·구독, 배달 정산, 건물 관리, 손님 동선 및 창밖 연출 안정화 수정이 적용되었습니다."
+      text: "배달 봉투·라이더 수령 연출, 통유리창 트래픽·날씨, 착석 깊이 정렬, 현관 픽업존 겹침 문제가 개선되었습니다."
     });
   }
 }
@@ -837,8 +837,8 @@ window.buyMarketingCampaign = (id) => {
   saveCloudProgress(false);
 };
 
-// ==================== v10.7.10 안정화 패치노트 ====================
-const PATCH_NOTES_VERSION = "10.7.10";
+// ==================== v10.7.11 시각·동선 안정화 패치노트 ====================
+const PATCH_NOTES_VERSION = "10.7.11";
 let patchNotesAutoShown = false;
 
 function readSeenPatchVersion() {

@@ -177,7 +177,10 @@
       pointer-events: auto;
     }
     .delivery-order-modal { z-index: 9999 !important; }
-    #toastContainer { pointer-events: none; }
+    #toastContainer {
+      pointer-events: none;
+      top: calc(var(--safe-top) + 12.25rem);
+    }
     [role="dialog"],
     [id$="Modal"] { z-index: 10000 !important; }
     #mapActionConfirmModal { z-index: 10030 !important; }
