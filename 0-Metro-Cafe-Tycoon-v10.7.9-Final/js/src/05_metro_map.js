@@ -269,6 +269,9 @@
       selectedMapLocId = locId;
       renderMetroPins();
       updateSelectedLocationPanel();
+      if ((state.buildings || []).includes(locId) && typeof window.openBuildingManagementPanel === "function") {
+        window.openBuildingManagementPanel(locId);
+      }
     };
 
     function updateSelectedLocationPanel() {
@@ -304,6 +307,9 @@
 
       const currentViewId = state.activeViewLocationId || state.hqLocationId;
       let btns = "";
+      if (isBld) {
+        btns += `<button type="button" onclick="openBuildingManagementPanel('${loc.id}')" class="w-full rounded-xl border border-purple-400/50 bg-purple-950/60 px-3 py-2 text-left text-xs font-black text-purple-100">🏢 보유 건물 관리 · 월세 면제 / 임대수익 / 리모델링 / 지점 운영 / 매각</button>`;
+      }
       if ((isHq || isBranch) && currentViewId !== loc.id) {
         btns += `<button onclick="visitStoreView('${loc.id}')" class="px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold">🪟 이 매장 화면으로 이동</button>`;
       }
@@ -500,7 +506,8 @@
         ? recordedValue
         : isOwned ? getPropertyBookValue("building", loc) : getBuildingBuyPrice(loc);
       const managerMultiplier = hasBranchManagerHired() ? 1 + BRANCH_MANAGER_INCOME_BONUS : 1;
-      return Math.round(bookValue * 0.02 * managerMultiplier);
+      const buildingLevel = Math.max(1, Math.min(3, Number(state.buildingLevels && state.buildingLevels[locId]) || 1));
+      return Math.round(bookValue * 0.02 * (1 + (buildingLevel - 1) * 0.15) * managerMultiplier);
     }
     window.getBranchSeasonIncome = getBranchSeasonIncome;
     window.getBuildingSeasonIncome = getBuildingSeasonIncome;

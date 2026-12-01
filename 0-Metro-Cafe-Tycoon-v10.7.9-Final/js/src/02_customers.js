@@ -3,9 +3,9 @@
       { id: "slotLeft", x: 0.23, yRatio: 0.615, label: "창가 왼쪽 자리" },
       { id: "slotCenter", x: 0.50, yRatio: 0.615, label: "창가 중앙 자리" },
       { id: "slotRight", x: 0.77, yRatio: 0.615, label: "창가 오른쪽 자리" },
-      { id: "slotFrontLeft", x: 0.25, yRatio: 0.785, label: "홀 앞쪽 왼쪽 자리" },
-      { id: "slotFrontCenter", x: 0.50, yRatio: 0.785, label: "홀 앞쪽 중앙 자리" },
-      { id: "slotFrontRight", x: 0.75, yRatio: 0.785, label: "홀 앞쪽 오른쪽 자리" }
+      { id: "slotFrontLeft", x: 0.25, yRatio: 0.75, label: "홀 앞쪽 왼쪽 자리" },
+      { id: "slotFrontCenter", x: 0.50, yRatio: 0.75, label: "홀 앞쪽 중앙 자리" },
+      { id: "slotFrontRight", x: 0.75, yRatio: 0.75, label: "홀 앞쪽 오른쪽 자리" }
     ];
 
     function getActiveSeatSlots() {
@@ -50,16 +50,8 @@
     }
 
     function setHallExitRoute(customer) {
-      const aisleY = 0.70;
-      const side = customer.x < 0.5 ? 1 : -1;
-      const sideX = Math.max(0.06, Math.min(0.94, customer.x + side * 0.105));
-      const doorExitX = getMainHallWorldXAtScreenX(25 / Math.max(1, window.innerWidth), aisleY);
-      customer.routeWaypoints = [
-        { x: sideX, y: customer.yRatio },
-        { x: sideX, y: aisleY },
-        { x: 0.50, y: aisleY },
-        { x: doorExitX, y: 0.74 }
-      ];
+      const doorExitX = getMainHallWorldXAtScreenX(25 / Math.max(1, window.innerWidth), 0.74);
+      customer.routeWaypoints = [{ x: doorExitX, y: 0.74 }];
     }
 
     function advanceCustomerRoute(customer, dt, speed) {

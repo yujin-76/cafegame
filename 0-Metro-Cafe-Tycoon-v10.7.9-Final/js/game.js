@@ -101,7 +101,7 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
     //  - 상권 매출배율(mult)이 높을수록(강남·성수 등) 각 구간의 상단 배수를 적용합니다.
     //  - 신규 가입 초기 개업 보증금은 시작 자본(800만 원)에 맞춰 기존 값(openingDeposit)을 유지합니다.
     //  - 지점·건물의 16일 정산 수익은 기존 월세(legacyRent) 기준을 유지해 수익 인플레이션 없이 "지출"만 키웁니다.
-    const GAME_VERSION = "10.7.9";
+    const GAME_VERSION = "10.7.10";
     (function applyRealEstateRepriceV105() {
       const mults = METRO_LOCATIONS.map(l => l.mult);
       const lo = Math.min(...mults);
@@ -258,6 +258,7 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
       seasonReports: [],
       ingredientCart: [],
       pendingDeliveries: [],
+      deliveryServiceEnabled: true,
       hqLocationId: "incheon_guwol",
       activeViewLocationId: null,
       branches: [],
@@ -273,6 +274,7 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
       freshness: {},
       stockHoldDays: {},
       buildings: [],
+      buildingLevels: {},
       menus: JSON.parse(JSON.stringify(MENU_CATALOG)),
       signatureMenuId: null,
       upgrades: JSON.parse(JSON.stringify(UPGRADE_CATALOG)),
@@ -347,6 +349,41 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
         { user: "@metro_cafe_guide", badge: "수도권 핫플", mood: "✨ 감성", photoTheme: "sunset", tag: "#신상카페 #통유리뷰 #수도권카페", text: "창밖 노을이랑 따뜻한 원목 인테리어 조합이 미쳤어요… 커피 향까지 완벽한 아지트 발견 ☕", likes: 42, comments: ["분위기 대박이네요!", "주말에 바로 가봐야겠어요"], liked: false }
       ]
     };
+
+    let cafeStateReady = false;
+    function serializeCafeState(source = state) {
+      const ancestors = new WeakSet();
+      const historyKeys = new Set(["toastHistory", "messages", "seasonReports", "snsPosts", "completedOrders", "completedDeliveries"]);
+      function copy(value, key = "") {
+        if (value === null || typeof value === "string" || typeof value === "boolean") return value;
+        if (typeof value === "number") return Number.isFinite(value) ? value : null;
+        if (typeof value !== "object" || (typeof Node !== "undefined" && value instanceof Node)) return undefined;
+        if (ancestors.has(value)) return undefined;
+        ancestors.add(value);
+        let result;
+        if (Array.isArray(value)) {
+          const entries = historyKeys.has(key) ? value.slice(0, 30) : value;
+          result = entries.map(item => copy(item)).filter(item => item !== undefined);
+        } else {
+          const prototype = Object.getPrototypeOf(value);
+          if (prototype !== Object.prototype && prototype !== null) {
+            ancestors.delete(value);
+            return undefined;
+          }
+          result = {};
+          Object.keys(value).forEach(name => {
+            const item = copy(value[name], name);
+            if (item !== undefined) result[name] = item;
+          });
+        }
+        ancestors.delete(value);
+        return result;
+      }
+      return copy(source) || {};
+    }
+    window.serializeCafeState = () => serializeCafeState();
+    window.isCafeStateReady = () => cafeStateReady;
+    window.setCafeStateReady = ready => { cafeStateReady = ready === true; };
 
     const SEASONS = [
       { name: "봄", icon: "🌸", color: "#f9a8d4" },
@@ -786,9 +823,9 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
       { id: "slotLeft", x: 0.23, yRatio: 0.615, label: "창가 왼쪽 자리" },
       { id: "slotCenter", x: 0.50, yRatio: 0.615, label: "창가 중앙 자리" },
       { id: "slotRight", x: 0.77, yRatio: 0.615, label: "창가 오른쪽 자리" },
-      { id: "slotFrontLeft", x: 0.25, yRatio: 0.785, label: "홀 앞쪽 왼쪽 자리" },
-      { id: "slotFrontCenter", x: 0.50, yRatio: 0.785, label: "홀 앞쪽 중앙 자리" },
-      { id: "slotFrontRight", x: 0.75, yRatio: 0.785, label: "홀 앞쪽 오른쪽 자리" }
+      { id: "slotFrontLeft", x: 0.25, yRatio: 0.75, label: "홀 앞쪽 왼쪽 자리" },
+      { id: "slotFrontCenter", x: 0.50, yRatio: 0.75, label: "홀 앞쪽 중앙 자리" },
+      { id: "slotFrontRight", x: 0.75, yRatio: 0.75, label: "홀 앞쪽 오른쪽 자리" }
     ];
 
     function getActiveSeatSlots() {
@@ -833,16 +870,8 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
     }
 
     function setHallExitRoute(customer) {
-      const aisleY = 0.70;
-      const side = customer.x < 0.5 ? 1 : -1;
-      const sideX = Math.max(0.06, Math.min(0.94, customer.x + side * 0.105));
-      const doorExitX = getMainHallWorldXAtScreenX(25 / Math.max(1, window.innerWidth), aisleY);
-      customer.routeWaypoints = [
-        { x: sideX, y: customer.yRatio },
-        { x: sideX, y: aisleY },
-        { x: 0.50, y: aisleY },
-        { x: doorExitX, y: 0.74 }
-      ];
+      const doorExitX = getMainHallWorldXAtScreenX(25 / Math.max(1, window.innerWidth), 0.74);
+      customer.routeWaypoints = [{ x: doorExitX, y: 0.74 }];
     }
 
     function advanceCustomerRoute(customer, dt, speed) {
@@ -1596,7 +1625,7 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
       state.lastActiveAt = now;
       if (elapsedRaw < OFFLINE_MIN_MS) {
         if (!window.isServerVersionNewer) {
-          try { localStorage.setItem("metroCafeLocalSave", JSON.stringify(state)); } catch (e) { console.warn("Local timestamp save failed:", e); }
+          try { localStorage.setItem("metroCafeLocalSave", JSON.stringify(window.serializeCafeState())); } catch (e) { console.warn("Local timestamp save failed:", e); }
         }
         return null;
       }
@@ -1782,6 +1811,7 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
       document.getElementById("hudRegulars").textContent = `${hiredCount}명 · ${1 + state.branches.length}개점`;
       if (typeof window.updateDeliveryBadge === "function") window.updateDeliveryBadge();
       if (typeof window.updateCafeRoomControls === "function") window.updateCafeRoomControls();
+      if (typeof window.updatePropertyAccess === "function") window.updatePropertyAccess();
 
       document.getElementById("radioSeasonText").textContent = `${season.icon} ${season.name} (16일마다 계절 순환)`;
       document.getElementById("radioWeatherText").textContent = `${getWeatherLabel()}`;
@@ -3353,7 +3383,7 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
         const orders = typeof currentDeliveryOrders === "function" ? currentDeliveryOrders() : [];
         const stats = state.deliveryStats || {};
         titleEl.textContent = "🛵 배팡이츠 · 배달 주문";
-        bodyEl.innerHTML = `<section class="rounded-2xl border border-sky-700/50 bg-sky-950/30 p-3"><h3 class="font-black text-sky-200">배달 운영 현황</h3><div class="mt-2 grid grid-cols-2 gap-2 text-[10px]"><div class="rounded-lg bg-stone-900 p-2">대기 주문 <b class="float-right text-white">${orders.length}건</b></div><div class="rounded-lg bg-stone-900 p-2">누적 주문 <b class="float-right text-white">${Number(stats.orders) || 0}건</b></div><div class="rounded-lg bg-stone-900 p-2">배달 매출 <b class="float-right text-emerald-200">${Math.round(Number(stats.grossSales) || 0).toLocaleString()}원</b></div><div class="rounded-lg bg-stone-900 p-2">플랫폼 수수료 <b class="float-right text-rose-200">${Math.round(Number(stats.platformFees) || 0).toLocaleString()}원</b></div></div><button type="button" onclick="openDeliveryPanel()" class="mt-3 w-full rounded-xl bg-sky-600 py-3 text-xs font-black text-white">주문 확인 · 수동 조리·포장</button></section><p class="text-[10px] text-stone-500">주문은 영업 시간 중 약 4~7건/일 도착합니다. 배달 전담 직원을 고용하면 자동 포장되며 번개 팁은 수동 포장 전용입니다.</p>`;
+        bodyEl.innerHTML = `<section class="rounded-2xl border border-sky-700/50 bg-sky-950/30 p-3"><h3 class="font-black text-sky-200">배달 운영 현황</h3><div class="mt-2 grid grid-cols-2 gap-2 text-[10px]"><div class="rounded-lg bg-stone-900 p-2">대기 주문 <b class="float-right text-white">${orders.length}건</b></div><div class="rounded-lg bg-stone-900 p-2">누적 주문 <b class="float-right text-white">${Number(stats.orders) || 0}건</b></div><div class="rounded-lg bg-stone-900 p-2">배달 매출 <b class="float-right text-emerald-200">${Math.round(Number(stats.grossSales) || 0).toLocaleString()}원</b></div><div class="rounded-lg bg-stone-900 p-2">플랫폼 수수료 <b class="float-right text-rose-200">${Math.round(Number(stats.platformFees) || 0).toLocaleString()}원</b></div></div><button type="button" onclick="openDeliveryPanel()" class="mt-3 w-full rounded-xl bg-sky-600 py-3 text-xs font-black text-white">주문 확인 · 수동 조리·포장</button></section><p class="text-[10px] text-stone-500">자동 호출은 약 36~45초 간격, 최대 대기 2건이며 주문은 1~2잔 위주입니다. 재고가 부족하면 신규 호출을 멈춥니다.</p>`;
         return;
       } else if (activePhoneApp === "staff") {
         titleEl.textContent = "👥 직원 고용 · 급여 관리";
@@ -3995,6 +4025,26 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
     };
 
     window.tradeAsset = (type, idx, dir, amt) => economy.tradeAsset(type, idx, dir, amt);
+
+    function renderWithModalScroll(render, context, args) {
+      const positions = Array.from(document.querySelectorAll(".overflow-y-auto, .overflow-auto"))
+        .map(element => element.scrollTop);
+      const result = render.apply(context, args);
+      Array.from(document.querySelectorAll(".overflow-y-auto, .overflow-auto"))
+        .forEach((element, index) => {
+          if (positions[index] !== undefined) element.scrollTop = positions[index];
+        });
+      return result;
+    }
+
+    const renderPosModalContent = renderPosModal;
+    renderPosModal = function (...args) {
+      return renderWithModalScroll(renderPosModalContent, this, args);
+    };
+    const renderPhoneAppContent = renderPhoneApp;
+    renderPhoneApp = function (...args) {
+      return renderWithModalScroll(renderPhoneAppContent, this, args);
+    };
 
 
 // 시장 엔진: 전 플레이어 실시간 동기화 시세 · 차트 · 뉴스 이벤트 · 손익 색상 표시 (주식/코인 공용)
@@ -5042,6 +5092,9 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
       selectedMapLocId = locId;
       renderMetroPins();
       updateSelectedLocationPanel();
+      if ((state.buildings || []).includes(locId) && typeof window.openBuildingManagementPanel === "function") {
+        window.openBuildingManagementPanel(locId);
+      }
     };
 
     function updateSelectedLocationPanel() {
@@ -5077,6 +5130,9 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
 
       const currentViewId = state.activeViewLocationId || state.hqLocationId;
       let btns = "";
+      if (isBld) {
+        btns += `<button type="button" onclick="openBuildingManagementPanel('${loc.id}')" class="w-full rounded-xl border border-purple-400/50 bg-purple-950/60 px-3 py-2 text-left text-xs font-black text-purple-100">🏢 보유 건물 관리 · 월세 면제 / 임대수익 / 리모델링 / 지점 운영 / 매각</button>`;
+      }
       if ((isHq || isBranch) && currentViewId !== loc.id) {
         btns += `<button onclick="visitStoreView('${loc.id}')" class="px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold">🪟 이 매장 화면으로 이동</button>`;
       }
@@ -5273,7 +5329,8 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
         ? recordedValue
         : isOwned ? getPropertyBookValue("building", loc) : getBuildingBuyPrice(loc);
       const managerMultiplier = hasBranchManagerHired() ? 1 + BRANCH_MANAGER_INCOME_BONUS : 1;
-      return Math.round(bookValue * 0.02 * managerMultiplier);
+      const buildingLevel = Math.max(1, Math.min(3, Number(state.buildingLevels && state.buildingLevels[locId]) || 1));
+      return Math.round(bookValue * 0.02 * (1 + (buildingLevel - 1) * 0.15) * managerMultiplier);
     }
     window.getBranchSeasonIncome = getBranchSeasonIncome;
     window.getBuildingSeasonIncome = getBuildingSeasonIncome;
@@ -5759,6 +5816,7 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
       state.minuteOfDay = 480;
       selectedMapLocId = locObj.id;
       if (typeof window.ensureV106State === "function") window.ensureV106State();
+      window.setCafeStateReady(true);
 
       try {
         if (db) {
@@ -5779,7 +5837,7 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
 
       if (!window.isServerVersionNewer) {
         localStorage.setItem("metroCafeSession", JSON.stringify({ playerId }));
-        localStorage.setItem("metroCafeLocalSave", JSON.stringify(state));
+        localStorage.setItem("metroCafeLocalSave", JSON.stringify(window.serializeCafeState()));
       }
       isInitialLocationSelection = false;
       pendingSignupData = null;
@@ -5787,6 +5845,7 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
       document.getElementById("initialMapBanner").classList.add("hidden");
       document.getElementById("mapCloseBtn").classList.remove("hidden");
       closeModal("mapModal");
+      window.setCafeStateReady(true);
 
       updateHUD();
       showToast(`🎉 '${locObj.region} ${locObj.name}'에 '${state.cafeName}' 개업 완료!`, "amber");
@@ -5805,6 +5864,7 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
       const pin = document.getElementById("loginPin").value.trim();
       const errEl = document.getElementById("onboardLoadError");
       const btn = document.getElementById("loadCafeBtn");
+      const previouslyReady = window.isCafeStateReady();
 
       if (!/^[a-z0-9_]{4,16}$/.test(playerId) || !/^[0-9]{4}$/.test(pin)) {
         errEl.textContent = "사장님 아이디와 4자리 숫자 PIN을 정확히 입력하세요.";
@@ -5812,8 +5872,10 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
       }
 
       btn.disabled = true;
-      btn.textContent = "클라우드 매장 확인 중...";
+      btn.textContent = "로그인 중...";
       errEl.textContent = "";
+      window.setCafeStateReady(false);
+      let loadedSuccessfully = false;
 
       try {
         let loaded = null;
@@ -5870,6 +5932,7 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
         if (typeof window.ensureV106State === "function") window.ensureV106State();
         if (typeof window.ensureV1071State === "function") window.ensureV1071State();
         if (typeof window.ensureRoomDecorState === "function") window.ensureRoomDecorState();
+        if (typeof window.normalizePendingIngredientDeliveries === "function") window.normalizePendingIngredientDeliveries();
         if (!state.ownedFurniture) state.ownedFurniture = ["table_wood_2"];
         if (!state.placedFurniture) {
           state.placedFurniture = { slotLeft: "table_wood_2", slotCenter: "table_wood_2", slotRight: "table_wood_2", decorLeft: null, decorRight: null };
@@ -5887,44 +5950,66 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
         }
         selectedMapLocId = state.hqLocationId;
 
+        ["onboardingModal", "loginModal", "startOverlay"].forEach(id => {
+          const overlay = document.getElementById(id);
+          if (overlay) {
+            overlay.classList.add("hidden");
+            overlay.style.display = "none";
+          }
+        });
         if (!window.isServerVersionNewer && typeof window.processOfflineProgress === "function") {
           await window.processOfflineProgress();
         }
+        window.setCafeStateReady(true);
         if (!window.isServerVersionNewer) {
           localStorage.setItem("metroCafeSession", JSON.stringify({ playerId }));
-          localStorage.setItem("metroCafeLocalSave", JSON.stringify(state));
+          localStorage.setItem("metroCafeLocalSave", JSON.stringify(window.serializeCafeState()));
+          saveCloudProgress(false).catch(error => console.error("Login cloud save failed:", error));
         }
-        document.getElementById("onboardingModal").classList.add("hidden");
         SoundEngine.syncWeatherAudio();
         updateHUD();
         setCloudStatus("클라우드 저장을 불러왔습니다.", "synced");
         showToast(`☁️ '${state.cafeName}' 매장 데이터를 성공적으로 불러왔습니다!`, "sky");
         if (typeof window.consumeV105MigrationNotice === "function" && window.consumeV105MigrationNotice()) {
-          showToast("📢 v10.7.9 현관·창밖 연출 업데이트가 적용됩니다.", "amber");
+          showToast("📢 v10.7.10 안정화 업데이트가 적용됩니다.", "amber");
         }
+        loadedSuccessfully = true;
       } catch (e) {
         console.error(e);
         setCloudStatus("매장 불러오기 실패 · Firebase 설정을 확인하세요.", "error");
         errEl.textContent = `불러오기 실패: ${e && e.message ? e.message : "아이디와 PIN을 확인하세요."}`;
       } finally {
-        btn.disabled = false;
-        btn.textContent = "☁️ 클라우드에서 매장 불러오기";
+        if (!loadedSuccessfully) {
+          window.setCafeStateReady(previouslyReady);
+          btn.disabled = false;
+          btn.textContent = "☁️ 클라우드에서 매장 불러오기";
+        }
       }
     };
 
     async function saveCloudProgress(notify = false) {
+      if (!window.isCafeStateReady()) return false;
       if (window.isServerVersionNewer) {
         if (notify) showToast("새 버전이 확인되어 이 버전에서는 저장할 수 없습니다. 지금 업데이트해 주세요.", "rose");
         return false;
       }
-      if (!state.playerId) return;
+      if (!state.playerId) return false;
       state.lastActiveAt = Date.now();
-      localStorage.setItem("metroCafeLocalSave", JSON.stringify(state));
+      const serializedState = JSON.stringify(window.serializeCafeState());
+      try {
+        localStorage.setItem("metroCafeLocalSave", serializedState);
+        localSaveSequence++;
+      } catch (e) {
+        console.error("Local save failed:", e);
+        setCloudStatus("기기 저장 실패 · 저장 공간을 확인해 주세요.", "error");
+        if (notify) showToast("⚠️ 기기 저장에 실패했습니다. 저장 공간을 확인해 주세요.", "rose");
+        return false;
+      }
 
       if (!db) {
         setCloudStatus("기기에 저장됨 · Firebase 설정 후 클라우드 동기화 가능", "not-configured");
         if (notify) showToast("💾 이 기기에 저장했습니다. js/firebase-config.js 설정 시 클라우드 동기화됩니다.", "amber");
-        return;
+        return true;
       }
       try {
         setCloudStatus("Firebase에 저장 중...", "saving");
@@ -5934,7 +6019,7 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
           pin: state.pin || "",
           nickname: state.nickname,
           cafeName: state.cafeName,
-          saveState: JSON.stringify(state),
+          saveState: serializedState,
           updatedAt: Date.now()
         }, { merge: true });
 
@@ -5951,7 +6036,7 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
         console.error("Cloud save failed:", e);
         setCloudStatus("클라우드 저장 실패 · 기기 저장은 유지됩니다.", "error");
         if (notify) showToast("⚠️ 클라우드 저장에 실패했습니다. 네트워크와 Firestore 규칙을 확인하세요.", "rose");
-        return;
+        return false;
       }
 
       let profileSyncFailed = false;
@@ -5976,15 +6061,29 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
           profileSyncFailed ? "amber" : "emerald"
         );
       }
+      return true;
     }
 
-    window.manualCloudSave = () => saveCloudProgress(true);
+    let localSaveSequence = 0;
+    window.manualCloudSave = async () => {
+      const previousSequence = localSaveSequence;
+      const cloudSaved = await saveCloudProgress(false);
+      if (localSaveSequence !== previousSequence) {
+        showToast(
+          `${cloudSaved ? "💾 저장 완료" : "💾 기기 저장 완료 · 클라우드 동기화 실패"} · ${new Date().toLocaleTimeString()}`,
+          cloudSaved ? "emerald" : "amber"
+        );
+      } else {
+        showToast("⚠️ 저장하지 못했습니다. 로그인 상태와 저장 공간을 확인해 주세요.", "rose");
+      }
+    };
+    window.saveGame = () => saveCloudProgress(false);
 
     function saveOnBackground() {
-      if (window.isServerVersionNewer || !state || !state.playerId) return;
+      if (!window.isCafeStateReady() || window.isServerVersionNewer || !state || !state.playerId) return;
       state.lastActiveAt = Date.now();
       try {
-        localStorage.setItem("metroCafeLocalSave", JSON.stringify(state));
+        localStorage.setItem("metroCafeLocalSave", JSON.stringify(window.serializeCafeState()));
       } catch (e) {
         console.error("Background local save failed:", e);
       }
@@ -5994,7 +6093,7 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "hidden") {
         saveOnBackground();
-      } else if (state && state.playerId && typeof window.processOfflineProgress === "function") {
+      } else if (window.isCafeStateReady() && state && state.playerId && typeof window.processOfflineProgress === "function") {
         window.processOfflineProgress().catch(error => {
           console.error("Offline settlement failed:", error);
           showToast("오프라인 정산에 실패했습니다. 저장 데이터를 확인해 주세요.", "rose");
@@ -6005,8 +6104,17 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
 
     window.logoutAndSwitchAccount = () => {
       localStorage.removeItem("metroCafeSession");
+      window.setCafeStateReady(false);
+      state.playerId = "";
+      const loadButton = document.getElementById("loadCafeBtn");
+      if (loadButton) {
+        loadButton.disabled = false;
+        loadButton.textContent = "☁️ 클라우드에서 매장 불러오기";
+      }
       closeModal("ledgerModal");
-      document.getElementById("onboardingModal").classList.remove("hidden");
+      const onboarding = document.getElementById("onboardingModal");
+      onboarding.style.display = "";
+      onboarding.classList.remove("hidden");
       switchOnboardTab("load");
     };
 
@@ -6351,7 +6459,7 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
       const dt = Math.min(0.1, (now - lastFrameTime) / 1000);
       lastFrameTime = now;
 
-      if (state.playerId && !window.isForcedVersionPause) {
+      if (state.playerId && window.isCafeStateReady() && !window.isForcedVersionPause) {
         const spd = typeof gameSpeed === "number" ? gameSpeed : 1;
         const minuteOfDay = Number(state.minuteOfDay);
         state.minuteOfDay = Number.isFinite(minuteOfDay) ? minuteOfDay : 480;
@@ -6498,9 +6606,9 @@ function ensureV105State() {
       id: `msg_v105_notice_${Date.now()}`,
       category: "notice",
       unread: true,
-      sender: "v10.7.9 카페 공간·연출 개선 안내",
+      sender: "v10.7.10 안정화 업데이트 안내",
       time: `${state.day || 1}일차`,
-      text: "현관 픽업존, 창밖 라이더 연출, 이벤트룸 테마 꾸미기가 추가되었습니다."
+      text: "로그인·저장, 식자재 배송·구독, 배달 정산, 건물 관리, 손님 동선 및 창밖 연출 안정화 수정이 적용되었습니다."
     });
   }
 }
@@ -6691,11 +6799,12 @@ function renderIngredientSubscriptions() {
         <div class="mt-1 text-[10px] text-stone-400">3개 품목 단위로 요금이 2배씩 오릅니다 (1~2종 0원 · 3~5종 2,000원 · 6~8종 4,000원 · 9~11종 8,000원…). 다음 구간(${nextTierCount}종~): ${nextTierFee.toLocaleString()}원/종</div>
       </div>
       <div class="mb-2 flex items-center justify-between">
-        <div><div class="text-[11px] font-black text-violet-200">🔁 식자재 자동 보충 구독 (한도 없음)</div><div class="text-[10px] text-stone-400">기준 이하 자동 주문 · 정기 계약 단가 -10% · 배달비 0원 · 16일 정산 구독료</div></div>
+        <div><div class="text-[11px] font-black text-violet-200">🔁 식자재 자동 보충 구독 (한도 없음)</div><div class="text-[10px] text-stone-400">재고 15단위 이하 선제 주문 · 정기 계약 단가 -10% · 배달비 0원 · 16일 정산 구독료</div></div>
+        <button type="button" onclick="toggleAllIngredientSubscriptions()" class="shrink-0 rounded-lg bg-violet-700 px-2 py-1.5 text-[10px] font-black text-white">전체 구독 ON</button>
       </div>
       <div class="grid grid-cols-1 gap-1 sm:grid-cols-2">
         ${INGREDIENT_CATALOG.map(ingredient => {
-          const sub = state.ingredientSubscriptions[ingredient.id] || { enabled: false, threshold: 8, target: 32 };
+          const sub = state.ingredientSubscriptions[ingredient.id] || { enabled: false, threshold: 15, target: 32 };
           const unitLabel = ingredient.unitLabel || "잔";
           return `<div class="flex items-center justify-between gap-2 rounded-xl border border-stone-800 bg-stone-950/80 px-2 py-1.5 text-[10px]"><span class="min-w-0 truncate">${ingredient.icon} ${ingredient.name} <b class="text-stone-400">${Number((Number(state.ingredientStock[ingredient.id]) || 0).toFixed(1))}${unitLabel}</b></span><span class="flex shrink-0 items-center gap-1"><button onclick="adjustIngredientSubscription('${ingredient.id}','threshold',-4)" class="rounded bg-stone-800 px-1.5">−</button><span class="text-stone-300">≤${sub.threshold}${unitLabel}</span><button onclick="adjustIngredientSubscription('${ingredient.id}','threshold',4)" class="rounded bg-stone-800 px-1.5">+</button><button onclick="toggleIngredientSubscription('${ingredient.id}')" class="rounded-lg px-2 py-1 font-black ${sub.enabled ? "bg-emerald-600 text-white" : "bg-stone-800 text-stone-400"}">${sub.enabled ? "ON" : "OFF"}</button></span></div>`;
         }).join("")}
@@ -6705,7 +6814,7 @@ function renderIngredientSubscriptions() {
 
 window.toggleIngredientSubscription = (id) => {
   ensureExpansionState();
-  const sub = state.ingredientSubscriptions[id] || { threshold: 8, target: 32, enabled: false };
+  const sub = state.ingredientSubscriptions[id] || { threshold: 15, target: 32, enabled: false };
   const beforeCount = Object.values(state.ingredientSubscriptions).filter(item => item && item.enabled).length;
   sub.enabled = !sub.enabled;
   state.ingredientSubscriptions[id] = sub;
@@ -6721,11 +6830,23 @@ window.toggleIngredientSubscription = (id) => {
 };
 window.adjustIngredientSubscription = (id, field, delta) => {
   ensureExpansionState();
-  const sub = state.ingredientSubscriptions[id] || { threshold: 8, target: 32, enabled: false };
+  const sub = state.ingredientSubscriptions[id] || { threshold: 15, target: 32, enabled: false };
   sub[field] = Math.max(4, Math.min(72, (Number(sub[field]) || 0) + delta));
   if (sub.target <= sub.threshold) sub.target = Math.min(80, sub.threshold + 8);
   state.ingredientSubscriptions[id] = sub;
   renderPhoneApp();
+};
+window.toggleAllIngredientSubscriptions = () => {
+  ensureExpansionState();
+  INGREDIENT_CATALOG.forEach(ingredient => {
+    const sub = state.ingredientSubscriptions[ingredient.id] || { threshold: 15, target: 32, enabled: false };
+    sub.enabled = true;
+    state.ingredientSubscriptions[ingredient.id] = sub;
+  });
+  showToast(`🔁 전체 식자재 ${INGREDIENT_CATALOG.length}종 구독을 활성화했습니다.`, "emerald");
+  updateHUD();
+  renderPhoneApp();
+  saveCloudProgress(false);
 };
 
 function tickAutoSubscriptions() {
@@ -6736,7 +6857,9 @@ function tickAutoSubscriptions() {
     if (!sub || !sub.enabled) return;
     const stock = Number(state.ingredientStock[ingredient.id]) || 0;
     if (stock > sub.threshold) return;
-    const incoming = (state.pendingDeliveries || []).some(delivery => delivery.items.some(item => item.id === ingredient.id));
+    const incoming = (state.pendingDeliveries || []).some(delivery =>
+      delivery && Array.isArray(delivery.items) && delivery.items.some(item => item && item.id === ingredient.id)
+    );
     if (incoming) return;
     const cap = economy.getIngredientCapacity(ingredient.id);
     const current = economy.getCommittedIngredientUnits(ingredient.id);
@@ -7228,8 +7351,8 @@ window.buyMarketingCampaign = (id) => {
   saveCloudProgress(false);
 };
 
-// ==================== v10.7.9 현관·공간 연출 개선 패치노트 ====================
-const PATCH_NOTES_VERSION = "10.7.9";
+// ==================== v10.7.10 안정화 패치노트 ====================
+const PATCH_NOTES_VERSION = "10.7.10";
 let patchNotesAutoShown = false;
 
 function readSeenPatchVersion() {
@@ -7281,7 +7404,7 @@ window.syncPatchNotesBadge = () => {
 
 
 // v10.6 part 1: operating costs, stock holding, offline settlement and ingredient freshness.
-const CLIENT_VERSION = "10.7.9";
+const CLIENT_VERSION = "10.7.10";
 const FRESH_INGREDIENT_LIFE = {
   milk: 5,
   oat_milk: 6,
@@ -8444,9 +8567,9 @@ const V107_STAFF = [
   { id: "delivery", name: "배달·포장 전담 직원", role: "배달 주문 자동 조리·포장 · 번개 팁 제외", salary: 195000, icon: "🛵", salesGuide: "권장 일 매출 80,000원 이상" },
   { id: "warehouse", name: "창고 재고 관리 직원", role: "재료 10단위 미만 자동 발주 · 일반가 +12% · 배송비와 입고 대기", salary: 195000, icon: "📦", salesGuide: "권장 일 매출 60,000원 이상" }
 ];
-const DELIVERY_PLATFORM_FEE = 0.12;
-const DELIVERY_AUTO_ORDER_INTERVAL_MIN = 12;
-const DELIVERY_AUTO_ORDER_INTERVAL_MAX = 15;
+const DELIVERY_PLATFORM_FEE = 0.15;
+const DELIVERY_AUTO_ORDER_INTERVAL_MIN = 36;
+const DELIVERY_AUTO_ORDER_INTERVAL_MAX = 45;
 const DELIVERY_ORDER_DEADLINE = 36;
 let deliveryTickCounter = 0;
 let deliveryTray = {};
@@ -8520,6 +8643,7 @@ function ensureV107State() {
     state.activeRoomEvent.total = Math.max(1, Number(state.activeRoomEvent.total) || 45);
   }
   if (!Array.isArray(state.deliveryOrders)) state.deliveryOrders = [];
+  if (typeof state.deliveryServiceEnabled !== "boolean") state.deliveryServiceEnabled = true;
   state.deliveryOrders = state.deliveryOrders.filter(order => order && typeof order === "object" && Array.isArray(order.items))
     .map(order => ({
       ...order,
@@ -8529,7 +8653,7 @@ function ensureV107State() {
       items: order.items.filter(item => item && typeof item === "object" && item.menuId).map(item => ({
         menuId: String(item.menuId), name: String(item.name || "메뉴"), qty: Math.max(1, Math.floor(Number(item.qty) || 1))
       }))
-    })).filter(order => order.status === "waiting" && order.items.length);
+    })).filter(order => order.status === "waiting" && order.items.length).slice(0, 2);
   state.deliveryStaffCount = Math.max(0, Math.floor(Number(state.deliveryStaffCount) || (state.employees && state.employees.delivery ? 1 : 0)));
   state.warehouseStaffCount = Math.max(0, Math.floor(Number(state.warehouseStaffCount) || (state.employees && state.employees.warehouse ? 1 : 0)));
   state.deliveryStats = state.deliveryStats && typeof state.deliveryStats === "object" ? state.deliveryStats : {};
@@ -8555,19 +8679,9 @@ function currentDeliveryOrders() {
 function selectDeliveryMenuSet(allowRestock = false) {
   const available = (state.menus || []).filter(menu => menu && menu.unlocked && (allowRestock || economy.canMakeMenu(menu)));
   if (!available.length) return [];
-  const result = [];
-  const pool = available.slice();
-  const count = Math.min(pool.length, 2 + Math.floor(Math.random() * 3));
-  const remaining = { ...(state.ingredientStock || {}) };
-  while (result.length < count) {
-    const candidates = allowRestock ? pool : pool.filter(menu => (menu.ingredients || []).every(id => (Number(remaining[id]) || 0) >= 1));
-    if (!candidates.length) break;
-    const selected = candidates[Math.floor(Math.random() * candidates.length)];
-    pool.splice(pool.indexOf(selected), 1);
-    result.push(selected);
-    if (!allowRestock) (selected.ingredients || []).forEach(id => { remaining[id] = Math.max(0, (Number(remaining[id]) || 0) - 1); });
-  }
-  return result;
+  const menu = available[Math.floor(Math.random() * available.length)];
+  const maxQty = allowRestock ? 1 : Math.min(2, ...(menu.ingredients || []).map(id => Math.floor(Number(state.ingredientStock[id]) || 0)));
+  return maxQty >= 1 ? [{ menu, qty: Math.random() < 0.35 && maxQty >= 2 ? 2 : 1 }] : [];
 }
 
 function createDeliveryOrder() {
@@ -8576,14 +8690,14 @@ function createDeliveryOrder() {
   if (!menuSet.length) return null;
   const order = {
     id: `DLV-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
-    items: menuSet.map(menu => ({ menuId: String(menu.id), name: menu.name, qty: 1 })),
+    items: menuSet.map(({ menu, qty }) => ({ menuId: String(menu.id), name: menu.name, qty })),
     remaining: DELIVERY_ORDER_DEADLINE,
     deadline: DELIVERY_ORDER_DEADLINE,
     status: "waiting",
     createdAt: Date.now()
   };
   state.deliveryOrders.unshift(order);
-  state.deliveryOrders = state.deliveryOrders.slice(0, 12);
+  state.deliveryOrders = state.deliveryOrders.slice(0, 2);
   state.deliveryStats.orders += 1;
   state.deliveryNextOrderIn = DELIVERY_AUTO_ORDER_INTERVAL_MIN
     + Math.floor(Math.random() * (DELIVERY_AUTO_ORDER_INTERVAL_MAX - DELIVERY_AUTO_ORDER_INTERVAL_MIN + 1));
@@ -8606,9 +8720,9 @@ function hasDeliveryIngredients(order) {
   return Object.entries(getDeliveryRequirements(order)).every(([id, units]) => (Number(state.ingredientStock[id]) || 0) >= units);
 }
 
-function settleDeliveryOrder(order, { manual = false } = {}) {
+function settleDeliveryOrder(order, { manual = false, alreadyPacked = false } = {}) {
   ensureV107State();
-  if (!order || order.status !== "waiting" || !hasDeliveryIngredients(order)) return false;
+  if (!order || order.status !== (alreadyPacked ? "packed" : "waiting") || !hasDeliveryIngredients(order)) return false;
   const requirements = getDeliveryRequirements(order);
   Object.entries(requirements).forEach(([id, units]) => {
     state.ingredientStock[id] = Math.max(0, Math.round(((Number(state.ingredientStock[id]) || 0) - units) * 10) / 10);
@@ -8618,15 +8732,14 @@ function settleDeliveryOrder(order, { manual = false } = {}) {
       for (let i = 0; i < units; i++) window.consumeFreshnessIngredients([id]);
     });
   }
-  const gross = order.items.reduce((sum, line) => {
+  const saleTotal = order.items.reduce((sum, line) => {
     const menu = state.menus.find(item => String(item.id) === String(line.menuId));
     return sum + (menu ? economy.calculateMenuSalePrice(menu) * (Number(line.qty) || 1) : 0);
   }, 0);
+  const gross = Math.round(saleTotal * 1.15);
   const fee = Math.round(gross * DELIVERY_PLATFORM_FEE);
-  const timeBonus = manual && order.remaining > order.deadline * 0.5;
-  const tip = timeBonus ? Math.round(gross * 0.15) : 0;
-  const net = gross - fee + tip;
-  if (timeBonus) addReputation(0.5);
+  const tip = 0;
+  const net = gross - fee;
   state.cash = (Number(state.cash) || 0) + net;
   if (typeof window.recordSeasonFinance === "function") {
     window.recordSeasonFinance("deliverySales", gross);
@@ -8647,10 +8760,8 @@ function settleDeliveryOrder(order, { manual = false } = {}) {
     deliveryCompletionBanner = `✅ 라이더 배차 및 포장 완료! (+순수익 ${net.toLocaleString()}원 정산)`;
     playDeliveryConfirmationChime();
     showToast(`✅ 라이더 배차 및 포장 완료 · 순수익 ${net.toLocaleString()}원 정산`, "emerald");
-  } else if (timeBonus) {
-    showToast(`🚀 번개 포장 팁 +${tip.toLocaleString()}원 · 평판 보너스 +0.5`, "emerald");
   } else if (!window.isOfflineSettlement) {
-    showToast(`🛵 배달 완료 · 수수료 12% 제외 ${net.toLocaleString()}원 입금`, "sky");
+    showToast(`🛵 배달 완료 · 판매가 115% 정산 후 수수료 15% 차감 ${net.toLocaleString()}원 입금`, "sky");
   }
   if (typeof window.notifyDeliveryPickup === "function") window.notifyDeliveryPickup({ packageCount: 1 });
   if (typeof updateHUD === "function") updateHUD();
@@ -8699,6 +8810,11 @@ function renderDeliveryOrders() {
   activeModal.classList.remove("hidden");
 }
 
+const renderDeliveryOrdersContent = renderDeliveryOrders;
+renderDeliveryOrders = function (...args) {
+  return renderWithModalScroll(renderDeliveryOrdersContent, this, args);
+};
+
 window.openDeliveryPanel = () => {
   ensureV107State();
   ensureDeliveryModal();
@@ -8709,6 +8825,10 @@ window.openDeliveryPanel = () => {
 window.openDeliveryModal = window.openDeliveryPanel;
 window.createDeliveryTestOrder = () => {
   ensureV107State();
+  if (currentDeliveryOrders().length >= 2) {
+    showToast("대기 주문은 최대 2건까지 받을 수 있습니다.", "amber");
+    return;
+  }
   const basic = (state.menus || []).find(menu => menu && menu.unlocked && ["americano", "espresso"].includes(menu.id));
   const fallback = basic || (state.menus || []).find(menu => menu && menu.unlocked);
   if (!fallback) {
@@ -8725,6 +8845,7 @@ window.createDeliveryTestOrder = () => {
     testOrder: true
   };
   state.deliveryOrders.unshift(order);
+  state.deliveryOrders = state.deliveryOrders.slice(0, 2);
   state.deliveryStats.orders += 1;
   selectedDeliveryOrderId = order.id;
   deliveryTray = {};
@@ -8765,8 +8886,14 @@ window.packDeliveryOrder = id => {
     showToast("주문서의 메뉴 버튼을 필요한 수량만큼 담아 주세요.", "rose");
     return;
   }
-  if (settleDeliveryOrder(order, { manual: true })) {
+  order.status = "packed";
+  state.deliveryOrders = state.deliveryOrders.filter(item => item.status === "waiting");
+  if (settleDeliveryOrder(order, { manual: true, alreadyPacked: true })) {
     deliveryTray = {};
+    renderDeliveryOrders();
+  } else {
+    order.status = "waiting";
+    state.deliveryOrders.unshift(order);
     renderDeliveryOrders();
   }
 };
@@ -8778,8 +8905,23 @@ function updateDeliveryBadge() {
   if (label) label.textContent = `🛵 배달주문 (${count}건)`;
   const phoneCount = document.getElementById("phoneDeliveryCount");
   if (phoneCount) phoneCount.textContent = String(count);
+  const toggle = document.getElementById("deliveryServiceToggle");
+  if (toggle) {
+    const stockAvailable = (state.menus || []).some(menu => menu && menu.unlocked && economy.canMakeMenu(menu));
+    toggle.textContent = state.deliveryServiceEnabled === false
+      ? "🛵 배달 영업 OFF"
+      : stockAvailable ? "🛵 배달 영업 ON" : "🛵 재고 부족 · 자동 중지";
+    toggle.className = `rounded-full border px-2 py-1 text-[9px] font-black whitespace-nowrap ${state.deliveryServiceEnabled === false || !stockAvailable ? "border-stone-600 bg-stone-900 text-stone-400" : "border-emerald-500/60 bg-emerald-950/80 text-emerald-100"}`;
+  }
 }
 window.updateDeliveryBadge = updateDeliveryBadge;
+window.toggleDeliveryService = () => {
+  ensureV107State();
+  state.deliveryServiceEnabled = state.deliveryServiceEnabled === false;
+  updateDeliveryBadge();
+  showToast(state.deliveryServiceEnabled ? "🛵 배달 영업을 시작했습니다." : "🛵 배달 영업을 중지했습니다.", "sky");
+  if (state.playerId && typeof saveCloudProgress === "function") saveCloudProgress(false);
+};
 
 function getAutoOrderCost(ingredient, units) {
   const amount = Math.max(1, Math.round((Number(units) || 0) * 10) / 10);
@@ -8831,7 +8973,7 @@ function tickDeliverySystem() {
     } else {
       state.deliveryNextOrderIn = Math.max(0, state.deliveryNextOrderIn - 1);
       if (state.deliveryNextOrderIn === 0) {
-        if (currentDeliveryOrders().length < 8 && Math.random() < 0.6) {
+        if (state.deliveryServiceEnabled !== false && currentDeliveryOrders().length < 2 && Math.random() < 0.6) {
           createDeliveryOrder();
         } else {
           state.deliveryNextOrderIn = DELIVERY_AUTO_ORDER_INTERVAL_MIN
@@ -8850,7 +8992,7 @@ function tickDeliverySystem() {
       if (order.staffProcess >= packSpeed) settleDeliveryOrder(order, { manual: false });
     }
   });
-  state.deliveryOrders = state.deliveryOrders.filter(order => order.status === "waiting").slice(0, 12);
+  state.deliveryOrders = state.deliveryOrders.filter(order => order.status === "waiting").slice(0, 2);
   if (state.activeRoomEvent) {
     state.activeRoomEvent.remaining = Math.max(0, Number(state.activeRoomEvent.remaining) - 1);
     if (state.activeRoomEvent.remaining <= 0) completeCafeRoomEvent();
@@ -9326,6 +9468,7 @@ window.getCafeStreetTrafficActors = seconds => {
     const progress = ((sec * (0.055 + index * 0.009) + index * 0.39) % 1.3 + 1.3) % 1.3;
     return {
       ...appearance,
+      appearanceIndex: index,
       direction,
       x: direction > 0 ? progress - 0.15 : 1.15 - progress,
       scale: 0.92 + index * 0.08
@@ -9509,3 +9652,154 @@ document.addEventListener("keydown", event => {
     window.closeRoomTutorial();
   }
 });
+
+
+function ensureBuildingManagementState() {
+  if (!Array.isArray(state.buildings)) state.buildings = [];
+  if (!state.buildingLevels || typeof state.buildingLevels !== "object" || Array.isArray(state.buildingLevels)) {
+    state.buildingLevels = {};
+  }
+  state.buildings.forEach(id => {
+    state.buildingLevels[id] = Math.max(1, Math.min(3, Math.floor(Number(state.buildingLevels[id]) || 1)));
+  });
+}
+
+function getBuildingManagementModal() {
+  let modal = document.getElementById("buildingManagementModal");
+  if (!modal) {
+    modal = document.createElement("div");
+    modal.id = "buildingManagementModal";
+    modal.className = "hidden fixed inset-0 z-[10010] flex items-center justify-center bg-black/85 p-3 backdrop-blur-sm";
+    modal.setAttribute("role", "dialog");
+    modal.setAttribute("aria-modal", "true");
+    modal.innerHTML = `<section class="flex max-h-[88dvh] w-full max-w-lg flex-col overflow-hidden rounded-3xl border border-purple-500/50 bg-stone-950 shadow-2xl"><header class="flex items-center justify-between border-b border-stone-800 px-4 py-3"><h2 class="font-black text-purple-200">🏢 보유 건물 관리</h2><button type="button" class="rounded-lg bg-stone-800 px-3 py-1.5 text-xs font-bold" onclick="closeBuildingManagementPanel()">닫기</button></header><div id="buildingManagementContent" class="overflow-y-auto p-3"></div></section>`;
+    modal.addEventListener("click", event => {
+      if (event.target === modal) closeBuildingManagementPanel();
+    });
+    document.body.appendChild(modal);
+  }
+  return modal;
+}
+
+function getBuildingBookValue(loc) {
+  const recorded = Number(state.propertyCosts && state.propertyCosts[`building:${loc.id}`]);
+  return Number.isFinite(recorded) && recorded > 0
+    ? recorded
+    : Number(loc.legacyBuildingPrice !== undefined ? loc.legacyBuildingPrice : loc.buildingPrice) || 0;
+}
+
+function renderBuildingManagementPanel(loc) {
+  ensureBuildingManagementState();
+  const level = Math.max(1, Number(state.buildingLevels[loc.id]) || 1);
+  const income = typeof window.getBuildingSeasonIncome === "function" ? window.getBuildingSeasonIncome(loc.id) : 0;
+  const nextLevel = Math.min(3, level + 1);
+  const upgradeCost = level < 3 ? Math.round((Number(loc.buildingPrice) || 0) * 0.15 * level / 10000) * 10000 : 0;
+  const isHq = state.hqLocationId === loc.id;
+  const isBranch = (state.branches || []).includes(loc.id);
+  const branchAction = isHq
+    ? `<div class="rounded-xl bg-stone-900 p-3 text-xs text-stone-300">현재 본점으로 운영 중입니다. 건물 보유로 본점 월세가 면제됩니다.</div>`
+    : isBranch
+      ? `<button type="button" onclick="upgradeBranchFlagship('${loc.id}')" class="w-full rounded-xl bg-emerald-700 px-3 py-2.5 text-xs font-black text-white">🏪 직영점 관리 · 플래그십 리모델링</button>`
+      : `<button type="button" onclick="buyBranch('${loc.id}')" class="w-full rounded-xl bg-emerald-700 px-3 py-2.5 text-xs font-black text-white">🏪 이 건물에 직영 지점 오픈</button>`;
+  return `<div class="space-y-2.5">
+    <div class="rounded-2xl border border-purple-800/60 bg-purple-950/30 p-3"><div class="font-black text-white">${loc.region} ${loc.name}</div><div class="mt-1 text-[10px] text-stone-400">건물주 · Lv.${level} ${["", "기본", "리모델링", "랜드마크"][level]}</div></div>
+    <div class="grid grid-cols-2 gap-2 text-[10px]"><div class="rounded-xl bg-stone-900 p-3">해당 지역 월세<b class="mt-1 block text-emerald-300">면제</b></div><div class="rounded-xl bg-stone-900 p-3">다른 층 임대 수익<b class="mt-1 block text-amber-200">+${income.toLocaleString()}원 / 16일</b><span class="mt-1 block text-stone-500">정기 정산 때 자동 입금</span></div></div>
+    <section class="rounded-xl border border-stone-800 bg-stone-900 p-3"><div class="text-xs font-black text-amber-200">🛠️ 증축 · 리모델링</div><p class="mt-1 text-[10px] text-stone-400">건물 등급이 오를 때마다 임대 수익이 15% 증가합니다.</p>${level < 3 ? `<button type="button" onclick="upgradeOwnedBuilding('${loc.id}')" class="mt-2 w-full rounded-lg bg-amber-500 px-3 py-2 text-xs font-black text-stone-950">Lv.${nextLevel} 개선 · ${upgradeCost.toLocaleString()}원</button>` : `<div class="mt-2 text-xs font-bold text-emerald-300">최고 등급입니다.</div>`}</section>
+    ${branchAction}
+    <button type="button" onclick="openVvipSecretLounge()" class="w-full rounded-xl border border-amber-400/50 bg-amber-950/50 px-3 py-2.5 text-xs font-black text-amber-100">👑 VVIP 시크릿 라운지</button>
+    <button type="button" onclick="sellOwnedBuilding('${loc.id}')" class="w-full rounded-xl bg-rose-950/60 px-3 py-2.5 text-xs font-black text-rose-200">건물 매각 · 예상 ${Math.round(getBuildingBookValue(loc) * 0.9).toLocaleString()}원</button>
+  </div>`;
+}
+
+window.openBuildingManagementPanel = locId => {
+  ensureBuildingManagementState();
+  const loc = METRO_LOCATIONS.find(item => item.id === locId);
+  if (!loc || !state.buildings.includes(locId)) return;
+  const modal = getBuildingManagementModal();
+  modal.querySelector("#buildingManagementContent").innerHTML = renderBuildingManagementPanel(loc);
+  modal.classList.remove("hidden");
+};
+window.closeBuildingManagementPanel = () => {
+  document.getElementById("buildingManagementModal")?.classList.add("hidden");
+};
+
+window.upgradeOwnedBuilding = locId => {
+  ensureBuildingManagementState();
+  const loc = METRO_LOCATIONS.find(item => item.id === locId);
+  const currentLevel = Math.max(1, Number(state.buildingLevels[locId]) || 1);
+  if (!loc || !state.buildings.includes(locId)) return;
+  if (currentLevel >= 3) return showToast("이미 최고 등급 건물입니다.", "amber");
+  const nextLevel = currentLevel + 1;
+  const cost = Math.round((Number(loc.buildingPrice) || 0) * 0.15 * currentLevel / 10000) * 10000;
+  const currentIncome = window.getBuildingSeasonIncome(locId);
+  const nextIncome = Math.round(currentIncome * (1 + 0.15 / (1 + (currentLevel - 1) * 0.15)));
+  showMapActionConfirm({
+    icon: "🏢",
+    title: `건물 리모델링 Lv.${nextLevel}`,
+    summary: `<div class="space-y-1"><div>${loc.region} ${loc.name}</div><div>투자 비용 <b>-${cost.toLocaleString()}원</b></div><div>16일 임대 수익 <b>${currentIncome.toLocaleString()}원 → ${nextIncome.toLocaleString()}원</b></div></div>`,
+    confirmLabel: "리모델링 확정",
+    canConfirm: Number(state.cash) >= cost,
+    onConfirm: () => {
+      if (Number(state.cash) < cost) return showToast("리모델링 자금이 부족합니다.", "rose");
+      state.cash -= cost;
+      state.buildingLevels[locId] = nextLevel;
+      if (typeof window.recordSeasonFinance === "function") window.recordSeasonFinance("supplies", -cost);
+      window.openBuildingManagementPanel(locId);
+      updateHUD();
+      saveCloudProgress(false);
+      showToast(`🏢 ${loc.name} 건물을 Lv.${nextLevel}로 리모델링했습니다.`, "emerald");
+    }
+  });
+};
+
+window.sellOwnedBuilding = locId => {
+  ensureBuildingManagementState();
+  const loc = METRO_LOCATIONS.find(item => item.id === locId);
+  if (!loc || !state.buildings.includes(locId)) return;
+  const refund = Math.round(getBuildingBookValue(loc) * 0.9);
+  showMapActionConfirm({
+    icon: "🏢",
+    title: "보유 건물 매각",
+    summary: `<div class="space-y-1"><div>${loc.region} ${loc.name}</div><div>매각 대금 <b class="text-emerald-300">+${refund.toLocaleString()}원</b></div><div class="text-rose-300">매각 후 해당 지역의 월세 면제와 임대 수익이 종료됩니다.</div></div>`,
+    confirmLabel: "매각 확정",
+    onConfirm: () => {
+      state.buildings = state.buildings.filter(id => id !== locId);
+      delete state.buildingLevels[locId];
+      if (state.propertyCosts) delete state.propertyCosts[`building:${locId}`];
+      state.cash = (Number(state.cash) || 0) + refund;
+      window.closeBuildingManagementPanel();
+      renderMetroPins();
+      updateSelectedLocationPanel();
+      updateHUD();
+      saveCloudProgress(false);
+      showToast(`🏢 ${loc.name} 건물을 ${refund.toLocaleString()}원에 매각했습니다.`, "amber");
+    }
+  });
+};
+
+window.openVvipSecretLounge = () => {
+  ensureBuildingManagementState();
+  if (!state.buildings.length) return showToast("건물을 한 채 이상 통매입하면 VVIP 라운지가 해금됩니다.", "amber");
+  let modal = document.getElementById("vvipSecretLoungeModal");
+  if (!modal) {
+    modal = document.createElement("div");
+    modal.id = "vvipSecretLoungeModal";
+    modal.className = "hidden fixed inset-0 z-[10020] flex items-center justify-center bg-black/85 p-3 backdrop-blur-sm";
+    modal.setAttribute("role", "dialog");
+    modal.setAttribute("aria-modal", "true");
+    modal.addEventListener("click", event => {
+      if (event.target === modal) modal.classList.add("hidden");
+    });
+    document.body.appendChild(modal);
+  }
+  const properties = state.buildings.map(id => METRO_LOCATIONS.find(loc => loc.id === id)).filter(Boolean);
+  const income = properties.reduce((sum, loc) => sum + window.getBuildingSeasonIncome(loc.id), 0);
+  modal.innerHTML = `<section class="w-full max-w-md rounded-3xl border border-amber-400/60 bg-stone-950 p-4 shadow-2xl"><div class="flex items-center justify-between"><h2 class="font-black text-amber-200">👑 VVIP 시크릿 라운지</h2><button type="button" onclick="document.getElementById('vvipSecretLoungeModal').classList.add('hidden')" class="rounded-lg bg-stone-800 px-3 py-1.5 text-xs font-bold">닫기</button></div><p class="mt-2 text-xs text-stone-300">건물주 전용 · 보유 ${properties.length}채 · 다음 16일 정산 임대 수익 ${income.toLocaleString()}원</p><div class="mt-3 max-h-[55dvh] space-y-2 overflow-y-auto">${properties.map(loc => `<button type="button" onclick="document.getElementById('vvipSecretLoungeModal').classList.add('hidden');openBuildingManagementPanel('${loc.id}')" class="w-full rounded-xl border border-stone-800 bg-stone-900 p-3 text-left text-xs font-bold text-amber-100">🏢 ${loc.region} ${loc.name}<span class="float-right text-emerald-300">관리</span></button>`).join("")}</div></section>`;
+  modal.classList.remove("hidden");
+};
+
+window.updatePropertyAccess = () => {
+  ensureBuildingManagementState();
+  const button = document.getElementById("vvipLoungeBtn");
+  if (button) button.classList.toggle("hidden", state.buildings.length === 0);
+};

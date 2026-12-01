@@ -829,14 +829,23 @@ export function createEconomySystem(deps) {
     let arrivedAny = false;
     for (let i = state.pendingDeliveries.length - 1; i >= 0; i--) {
       const d = state.pendingDeliveries[i];
-      d.remainingSec -= 1;
-      if (d.remainingSec <= 0) {
-        d.items.forEach(it => {
-          state.ingredientStock[it.id] = roundIngredientQty((state.ingredientStock[it.id] || 0) + it.units);
-          if (typeof window.addFreshnessStock === "function") window.addFreshnessStock(it.id, it.units);
+      const remaining = Number(d.remainingSec === undefined ? d.eta : d.remainingSec);
+      d.remainingSec = Number.isFinite(remaining) ? remaining - 1 : 0;
+      if (remaining <= 0.5 || d.remainingSec <= 0) {
+        const items = Array.isArray(d.items) ? d.items : [];
+        const summaryItems = [];
+        items.forEach(it => {
+          if (!it || typeof it.id !== "string") return;
+          const ingredient = getIngredientById(it.id);
+          const units = Number.isFinite(Number(it.units))
+            ? roundIngredientQty(it.units)
+            : roundIngredientQty((Number(it.qty) || 0) * (ingredient ? ingredient.packUnits : 1));
+          state.ingredientStock[it.id] = roundIngredientQty((state.ingredientStock[it.id] || 0) + units);
+          if (typeof window.addFreshnessStock === "function") window.addFreshnessStock(it.id, units);
           if (d.warehouseAutoOrder && state.deliveryAutoOrderPending) state.deliveryAutoOrderPending[it.id] = false;
+          summaryItems.push(`${it.icon || ""}${it.name || it.id} +${units}잔`);
         });
-        const summary = d.items.map(it => `${it.icon}${it.name} +${it.units}잔`).join(", ");
+        const summary = summaryItems.join(", ");
         showToast(`📦 [배달 도착] 주문(${d.orderNo}) 식자재가 냉장 창고에 입고되었습니다! (${summary})`, "emerald");
         if (typeof window.pushPhoneNotification === "function") {
           window.pushPhoneNotification("market", "📦 식자재 도착");
@@ -847,6 +856,41 @@ export function createEconomySystem(deps) {
     }
     return arrivedAny;
   }
+
+  function normalizePendingIngredientDeliveries() {
+    ensureIngredientState();
+    const state = getState();
+    const queue = state.pendingDeliveries.filter(delivery => delivery && typeof delivery === "object");
+    const flushAll = queue.length >= 10;
+    const keep = [];
+    queue.forEach(delivery => {
+      const remaining = Number(delivery.remainingSec === undefined ? delivery.eta : delivery.remainingSec);
+      if (!flushAll && Number.isFinite(remaining) && remaining > 1) {
+        keep.push(delivery);
+        return;
+      }
+      (Array.isArray(delivery.items) ? delivery.items : []).forEach(item => {
+        if (!item || typeof item.id !== "string") return;
+        const ingredient = getIngredientById(item.id);
+        const units = Number.isFinite(Number(item.units))
+          ? roundIngredientQty(item.units)
+          : roundIngredientQty((Number(item.qty) || 0) * (ingredient ? ingredient.packUnits : 1));
+        state.ingredientStock[item.id] = roundIngredientQty((state.ingredientStock[item.id] || 0) + units);
+        if (typeof window.addFreshnessStock === "function") window.addFreshnessStock(item.id, units);
+        if (delivery.warehouseAutoOrder && state.deliveryAutoOrderPending) state.deliveryAutoOrderPending[item.id] = false;
+      });
+    });
+    state.pendingDeliveries = keep;
+    if (state.deliveryAutoOrderPending && typeof state.deliveryAutoOrderPending === "object") {
+      Object.keys(state.deliveryAutoOrderPending).forEach(id => {
+        state.deliveryAutoOrderPending[id] = keep.some(delivery =>
+          delivery.warehouseAutoOrder && (delivery.items || []).some(item => item && item.id === id)
+        );
+      });
+    }
+    return queue.length - keep.length;
+  }
+  window.normalizePendingIngredientDeliveries = normalizePendingIngredientDeliveries;
 
   // 매매: 주식/코인
   function tradeAsset(type, idx, dir, amt) {

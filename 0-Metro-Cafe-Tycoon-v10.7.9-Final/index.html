@@ -91,13 +91,15 @@
         <span id="startupSupportBadge" class="hidden rounded-full border border-emerald-500/50 bg-emerald-950/80 px-2 py-1 text-[9px] font-black text-emerald-200 whitespace-nowrap"></span>
         <button id="snsSentimentWarning" type="button" onclick="openSnsComplaintDiagnosis()" class="hidden rounded-full border border-rose-500/60 bg-rose-950/90 px-2 py-1 text-[9px] font-black text-rose-200 whitespace-nowrap">🔥 SNS 여론 악화</button>
         <button id="deliveryOrderCount" type="button" onclick="openDeliveryPanel()" class="rounded-full border border-sky-500/60 bg-sky-950/80 px-2 py-1 text-[9px] font-black text-sky-100 whitespace-nowrap">🛵 배달주문 (0건)</button>
+        <button id="deliveryServiceToggle" type="button" onclick="toggleDeliveryService()" class="rounded-full border border-emerald-500/60 bg-emerald-950/80 px-2 py-1 text-[9px] font-black text-emerald-100 whitespace-nowrap">🛵 배달 영업 ON</button>
+        <button id="vvipLoungeBtn" type="button" onclick="openVvipSecretLounge()" class="hidden rounded-full border border-amber-400/60 bg-amber-950/80 px-2 py-1 text-[9px] font-black text-amber-100 whitespace-nowrap">👑 VVIP 시크릿 라운지</button>
         <span id="hudStock" class="rounded-full border border-sky-800/70 bg-sky-950/60 px-2 py-1 text-[9px] font-bold text-sky-300 whitespace-nowrap">원두상시 · 0개</span>
         <span id="hudRegulars" class="rounded-full border border-rose-900/70 bg-rose-950/50 px-2 py-1 text-[9px] font-bold text-rose-300 whitespace-nowrap">0/8명 · 1개점</span>
         <button id="patchNotesBadgeBtn" type="button" onclick="openPatchNotes()"
           class="relative bg-amber-500/15 hover:bg-amber-500/30 border border-amber-400/60 text-amber-200 px-2 py-1 rounded-xl text-[10px] sm:text-xs font-extrabold flex items-center gap-1 transition whitespace-nowrap"
-          title="v10.7.9 최신 변경 사항 보기">
+          title="v10.7.10 최신 변경 사항 보기">
           <span>📢</span>
-          <span>v10.7.9 패치노트</span>
+          <span>v10.7.10 패치노트</span>
           <span id="patchNotesNewDot" class="hidden absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-rose-500 border border-stone-950"></span>
         </button>
         <button id="toastHistoryBtn" type="button" onclick="toggleToastHistory()"
@@ -692,7 +694,7 @@
       <div class="grid grid-cols-1 gap-2">
         <button onclick="manualCloudSave()"
           class="w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:brightness-110 text-white font-extrabold text-xs sm:text-sm shadow">
-          ☁️ 지금 클라우드에 저장하기 (다른 기기 이어하기 동기화)
+          💾 지금 즉시 저장 (다른 기기 이어하기 동기화)
         </button>
         <button onclick="logoutAndSwitchAccount()"
           class="w-full py-2.5 rounded-2xl bg-stone-800 hover:bg-stone-700 text-stone-300 font-bold text-xs">
@@ -731,25 +733,29 @@
   <script type="module" src="js/game.js"></script>
 
   <!-- ==================== 튜토리얼 / 기능 가이드 모달 ==================== -->
-  <!-- ==================== v10.7.9 최신 변경 사항 패치노트 모달 ==================== -->
+  <!-- ==================== v10.7.10 최신 변경 사항 패치노트 모달 ==================== -->
   <div id="patchNotesModal" class="hidden fixed inset-0 z-[80] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3">
     <div class="bg-stone-900 border-2 border-amber-500/60 rounded-3xl max-w-lg w-full max-h-[88vh] flex flex-col shadow-2xl">
       <div class="px-5 pt-4 pb-2 flex items-start justify-between gap-2">
         <div>
-          <div class="text-[11px] font-extrabold text-amber-300">📢 UPDATE · v10.7.9 거리·동선·가이드 개선</div>
+          <div class="text-[11px] font-extrabold text-amber-300">📢 UPDATE · v10.7.10 안정화</div>
           <h3 class="text-base sm:text-lg font-black text-white">Metro Cafe Tycoon 패치노트</h3>
         </div>
         <button type="button" onclick="closePatchNotes()" class="w-8 h-8 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-300 text-sm font-black" title="닫기 (다음 접속 때 다시 표시)">✕</button>
       </div>
       <div class="px-5 pb-3 overflow-y-auto space-y-3 text-xs text-stone-300 leading-relaxed">
         <section class="rounded-2xl border border-amber-500/40 bg-amber-950/25 p-3">
-          <div class="font-black text-amber-200 mb-1">✨ v10.7.9 개선</div>
+          <div class="font-black text-amber-200 mb-1">✨ v10.7.10 안정화 패치</div>
           <ul class="list-disc pl-4 space-y-0.5">
-            <li>현관의 겹친 박스 가구를 이음새 없는 ㄴ자 원목 픽업 카운터로 교체하고, 바구니를 최대 4개까지 배치합니다.</li>
-            <li>메인 홀·이벤트룸 창밖에 머리와 어깨가 보이는 근접 행인과 수시로 통행하는 배달 오토바이를 추가했습니다.</li>
-            <li>손님이 현관 복도와 메인 홀 왼쪽 출입구를 오가도록 입·퇴장 경로를 수정했습니다.</li>
-            <li>중복 방 이동 버튼을 제거하고 상단 3구역 스위처와 우측 상단 작업 패널로 통일했습니다. ← / → 단축키는 유지됩니다.</li>
-            <li>도움말 메뉴에 스포트라이트·화살표·진행률이 있는 구역 및 신규 기능 튜토리얼을 추가했습니다.</li>
+            <li>로그인 후 오버레이를 즉시 닫고 세이브 로드 완료 뒤 영업 루프를 시작하며, 로그인 중복 입력과 초기 빈 저장 덮어쓰기를 막습니다.</li>
+            <li>순수 데이터 안전 직렬화와 최근 기록 제한으로 저장 오류·용량 초과를 방지하고, 즉시 저장 시각을 알립니다.</li>
+            <li>1초 이하 냉장 배송을 즉시 입고하고 중복 자동 발주를 잠그며, 구독 전체 선택과 15단위 선제 보충을 지원합니다.</li>
+            <li>배달 수입을 판매가 115% 정산 후 15% 수수료로 제한하고, 호출 주기·대기 수·주문 잔 수를 낮추며 영업 토글과 포장 중복 방지를 추가했습니다.</li>
+            <li>본점 외 보유 건물 관리 패널과 VVIP 라운지를 해금하고, 임대료 면제·임대수익·리모델링·지점 운영·매각을 제공합니다.</li>
+            <li>모달 스크롤 위치를 복원하고 스크롤 앵커링을 끄며, 토스트가 모달 버튼 입력을 가리지 않게 합니다.</li>
+            <li>현관 ㄴ자 카운터를 통로를 막지 않는 뒷벽 밀착형 1자 원목 픽업 카운터로 교체했습니다.</li>
+            <li>메인 홀 바닥 아래 잔상을 막고, 손님이 좌석에서 왼쪽 출구로 직접 걸어 나가도록 동선을 단순화했습니다.</li>
+            <li>창밖 행인에 손님 스프라이트를 적용하고 행인·오토바이는 창틀 위 정수리만 보이도록 정리했습니다.</li>
           </ul>
         </section>
         <div class="patch-notes-legacy hidden">
@@ -781,7 +787,7 @@
         <section class="rounded-2xl border border-stone-800 bg-stone-950/80 p-3">
           <div class="font-black text-emerald-200 mb-1">📢 4. 패치노트 시스템</div>
           <ul class="list-disc pl-4 space-y-0.5">
-            <li>업데이트 때마다 이 창이 1회 자동 표시되며, 상단 <b>📢 v10.7.9 패치노트</b> 버튼으로 언제든 다시 열 수 있습니다.</li>
+            <li>업데이트 때마다 이 창이 1회 자동 표시되며, 상단 <b>📢 v10.7.10 패치노트</b> 버튼으로 언제든 다시 열 수 있습니다.</li>
           </ul>
         </section>
         <section class="rounded-2xl border border-stone-800 bg-stone-950/80 p-3">

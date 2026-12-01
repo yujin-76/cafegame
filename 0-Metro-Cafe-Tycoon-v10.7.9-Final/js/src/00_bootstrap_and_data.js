@@ -101,7 +101,7 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
     //  - 상권 매출배율(mult)이 높을수록(강남·성수 등) 각 구간의 상단 배수를 적용합니다.
     //  - 신규 가입 초기 개업 보증금은 시작 자본(800만 원)에 맞춰 기존 값(openingDeposit)을 유지합니다.
     //  - 지점·건물의 16일 정산 수익은 기존 월세(legacyRent) 기준을 유지해 수익 인플레이션 없이 "지출"만 키웁니다.
-    const GAME_VERSION = "10.7.9";
+    const GAME_VERSION = "10.7.10";
     (function applyRealEstateRepriceV105() {
       const mults = METRO_LOCATIONS.map(l => l.mult);
       const lo = Math.min(...mults);
@@ -258,6 +258,7 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
       seasonReports: [],
       ingredientCart: [],
       pendingDeliveries: [],
+      deliveryServiceEnabled: true,
       hqLocationId: "incheon_guwol",
       activeViewLocationId: null,
       branches: [],
@@ -273,6 +274,7 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
       freshness: {},
       stockHoldDays: {},
       buildings: [],
+      buildingLevels: {},
       menus: JSON.parse(JSON.stringify(MENU_CATALOG)),
       signatureMenuId: null,
       upgrades: JSON.parse(JSON.stringify(UPGRADE_CATALOG)),
@@ -347,6 +349,41 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
         { user: "@metro_cafe_guide", badge: "수도권 핫플", mood: "✨ 감성", photoTheme: "sunset", tag: "#신상카페 #통유리뷰 #수도권카페", text: "창밖 노을이랑 따뜻한 원목 인테리어 조합이 미쳤어요… 커피 향까지 완벽한 아지트 발견 ☕", likes: 42, comments: ["분위기 대박이네요!", "주말에 바로 가봐야겠어요"], liked: false }
       ]
     };
+
+    let cafeStateReady = false;
+    function serializeCafeState(source = state) {
+      const ancestors = new WeakSet();
+      const historyKeys = new Set(["toastHistory", "messages", "seasonReports", "snsPosts", "completedOrders", "completedDeliveries"]);
+      function copy(value, key = "") {
+        if (value === null || typeof value === "string" || typeof value === "boolean") return value;
+        if (typeof value === "number") return Number.isFinite(value) ? value : null;
+        if (typeof value !== "object" || (typeof Node !== "undefined" && value instanceof Node)) return undefined;
+        if (ancestors.has(value)) return undefined;
+        ancestors.add(value);
+        let result;
+        if (Array.isArray(value)) {
+          const entries = historyKeys.has(key) ? value.slice(0, 30) : value;
+          result = entries.map(item => copy(item)).filter(item => item !== undefined);
+        } else {
+          const prototype = Object.getPrototypeOf(value);
+          if (prototype !== Object.prototype && prototype !== null) {
+            ancestors.delete(value);
+            return undefined;
+          }
+          result = {};
+          Object.keys(value).forEach(name => {
+            const item = copy(value[name], name);
+            if (item !== undefined) result[name] = item;
+          });
+        }
+        ancestors.delete(value);
+        return result;
+      }
+      return copy(source) || {};
+    }
+    window.serializeCafeState = () => serializeCafeState();
+    window.isCafeStateReady = () => cafeStateReady;
+    window.setCafeStateReady = ready => { cafeStateReady = ready === true; };
 
     const SEASONS = [
       { name: "봄", icon: "🌸", color: "#f9a8d4" },
