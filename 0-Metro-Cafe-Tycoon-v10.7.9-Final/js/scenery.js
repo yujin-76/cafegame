@@ -509,7 +509,8 @@ export function getCafeWindowStreetLayers(rect) {
   return {
     sidewalkY: rect.y + rect.height * 0.76,
     roadY: rect.y + rect.height * 0.91,
-    foregroundY: bottom + 1
+    foregroundY: bottom + 1,
+    pedestrianFootY: bottom
   };
 }
 

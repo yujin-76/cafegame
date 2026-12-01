@@ -50,15 +50,21 @@
     }
 
     function setHallExitRoute(customer) {
-      const aisleY = 0.70;
-      const side = customer.x < 0.5 ? 1 : -1;
-      const sideX = Math.max(0.06, Math.min(0.94, customer.x + side * 0.105));
-      const doorExitX = getMainHallWorldXAtScreenX(25 / Math.max(1, window.innerWidth), aisleY);
+      const exitY = 0.74;
+      const doorExitX = getMainHallWorldXAtScreenX(25 / Math.max(1, window.innerWidth), exitY);
+      customer.routeWaypoints = [{ x: doorExitX, y: exitY }];
+    }
+
+    function setEntranceExitRoute(customer) {
+      const width = Math.max(1, window.innerWidth);
+      const doorExit = typeof window.getCafeRoomDoorExitPoint === "function"
+        ? window.getCafeRoomDoorExitPoint(width, Math.max(1, window.innerHeight))
+        : { x: 0.055 + Math.min(width * 0.10, 76) / (2 * width), y: 0.61 };
+      const walkwayY = 0.84;
       customer.routeWaypoints = [
-        { x: sideX, y: customer.yRatio },
-        { x: sideX, y: aisleY },
-        { x: 0.50, y: aisleY },
-        { x: doorExitX, y: 0.74 }
+        { x: customer.x, y: walkwayY },
+        { x: doorExit.x, y: walkwayY },
+        { x: doorExit.x, y: doorExit.y }
       ];
     }
 
@@ -288,10 +294,14 @@
             if (c.x <= 0.01) {
               c.roomStage = "event_left_exit";
               c.x = 0.90;
+              c.yRatio = 0.91;
+              c.room = "left";
+              c.routeWaypoints = [];
             }
           } else if (c.roomStage === "event_left_exit") {
-            c.x = Math.max(0.05, c.x - 0.17 * dt);
-            if (c.x <= 0.05) activeCustomers.splice(i, 1);
+            c.room = "left";
+            if (!Array.isArray(c.routeWaypoints) || !c.routeWaypoints.length) setEntranceExitRoute(c);
+            if (advanceCustomerRoute(c, dt, 0.17)) activeCustomers.splice(i, 1);
           }
           continue;
         }
@@ -324,13 +334,8 @@
         }
         if (c.roomStage === "left_exit") {
           c.room = "left";
-          const rightEntryX = Math.max(0, 1 - 25 / Math.max(1, window.innerWidth));
-          c.x = Math.max(0.105, c.x - 0.20 * dt);
-          c.yRatio = 0.86;
-          if (c.x <= 0.105) {
-            c.exitDoorTimer = (Number(c.exitDoorTimer) || 0) + dt;
-            if (c.exitDoorTimer >= 0.35) activeCustomers.splice(i, 1);
-          }
+          if (!Array.isArray(c.routeWaypoints) || !c.routeWaypoints.length) setEntranceExitRoute(c);
+          if (advanceCustomerRoute(c, dt, 0.17)) activeCustomers.splice(i, 1);
           continue;
         }
         if (c.isTakeout && c.state === "takeout_waiting") {
@@ -434,9 +439,7 @@
               c.room = "left";
               c.x = Math.max(0, 1 - 25 / Math.max(1, window.innerWidth));
               c.yRatio = 0.70;
-              c.exitDoorTimer = 0;
-              c.targetX = 0.105;
-              c.targetYRatio = c.yRatio;
+              setEntranceExitRoute(c);
             } else {
               activeCustomers.splice(i, 1);
             }

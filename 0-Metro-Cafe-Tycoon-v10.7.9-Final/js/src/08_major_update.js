@@ -92,9 +92,9 @@ function ensureV105State() {
       id: `msg_v105_notice_${Date.now()}`,
       category: "notice",
       unread: true,
-      sender: "v10.7.13 배달 픽업 동기화 안내",
+      sender: "v10.7.14 퇴장 동선·창밖 보행 안내",
       time: `${state.day || 1}일차`,
-      text: "포장 주문마다 라이더 스폰·수령·정산을 동기화하고, 카운터 봉투를 대기 주문과 1:1로 맞췄습니다."
+      text: "매장 손님과 배달 라이더가 OPEN 출입문까지 걸어 나가고, 창밖 행인에 보행 애니메이션을 적용했습니다."
     });
   }
 }
@@ -822,8 +822,8 @@ window.buyMarketingCampaign = (id) => {
   saveCloudProgress(false);
 };
 
-// ==================== v10.7.13 배달 픽업 동기화 패치노트 ====================
-const PATCH_NOTES_VERSION = "10.7.13";
+// ==================== v10.7.14 퇴장 동선·창밖 보행 패치노트 ====================
+const PATCH_NOTES_VERSION = "10.7.14";
 let patchNotesAutoShown = false;
 
 function readSeenPatchVersion() {

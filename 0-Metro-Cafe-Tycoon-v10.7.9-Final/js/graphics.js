@@ -1,6 +1,6 @@
 // Cafe scene rendering only. Game state is supplied by game.js through getters.
 import { getFurnitureById, getFurnitureSeatAnchors, ROOM_WALLPAPER_PRESETS, ROOM_FLOOR_PRESETS } from "./furniture.js";
-import { drawLocationWindowScenery, drawWindowWeather, getCafeWindowStreetLayers } from "./scenery.js?v=10.7.13";
+import { drawLocationWindowScenery, drawWindowWeather, getCafeWindowStreetLayers } from "./scenery.js?v=10.7.14";
 
 export function drawRoomDecor(ctx, state, width, height, catalog, onlyId = null) {
   const active = state && state.activeRoom;
@@ -2452,10 +2452,12 @@ export function createCafeRenderer({ canvas, getState, getScenicMode, getCustome
     const size = CAFE_CHARACTER_SIZE * 0.75 * pedestrian.scale;
     if (!isSpriteReady(pedestrian.spriteKey)) return;
     const spriteHeight = size * sprites[pedestrian.spriteKey].naturalHeight / sprites[pedestrian.spriteKey].naturalWidth;
-    const centerY = rect.y + rect.height + spriteHeight * 0.07;
+    const walkPhase = Number(pedestrian.walkPhase) || 0;
+    const centerY = getCafeWindowStreetLayers(rect).pedestrianFootY - spriteHeight * 0.15 - Math.abs(Math.sin(walkPhase)) * 4;
     ctx.save();
     try {
       ctx.translate(x, centerY);
+      ctx.rotate(Math.sin(walkPhase) * 0.05);
       ctx.scale(pedestrian.direction < 0 ? -1 : 1, 1);
       drawSpriteCentered(ctx, pedestrian.spriteKey, 0, 0, size);
     } finally {
@@ -2761,7 +2763,10 @@ export function createCafeRenderer({ canvas, getState, getScenicMode, getCustome
     if (room === "left") {
       const doorHeight = Math.min(h * 0.16, 112);
       const doorWidth = Math.min(w * 0.10, 76);
-      const door = { x: w * 0.055, y: wallBottom - doorHeight, width: doorWidth, height: doorHeight };
+      const doorExit = typeof window.getCafeRoomDoorExitPoint === "function"
+        ? window.getCafeRoomDoorExitPoint(w, h)
+        : { x: 0.055 + doorWidth / (2 * w), y: wallBottom / h };
+      const door = { x: doorExit.x * w - doorWidth * 0.5, y: wallBottom - doorHeight, width: doorWidth, height: doorHeight };
       sceneCtx.fillStyle = "#4a2d1b";
       sceneCtx.fillRect(door.x - 7, door.y - 6, door.width + 14, door.height + 12);
       sceneCtx.fillStyle = "#875b34";
@@ -2971,21 +2976,15 @@ export function createCafeRenderer({ canvas, getState, getScenicMode, getCustome
     });
     const riders = typeof window.getCafeRoomRiders === "function" ? window.getCafeRoomRiders() : [];
     if (state.activeRoom === "left") riders.forEach(rider => {
+      const position = typeof window.getCafeRoomRiderPosition === "function"
+        ? window.getCafeRoomRiderPosition(rider, sec)
+        : null;
+      if (!position) return;
       const elapsed = sec - rider.startedAt;
-      if (elapsed < 0 || elapsed > 7.2) return;
-      let x;
-      if (elapsed < 1.7) {
-        x = 0.105 + 0.245 * (elapsed / 1.7);
-      } else if (elapsed < 3.2) {
-        x = 0.35;
-      } else if (elapsed < 4.2) {
-        x = 0.35;
-      } else {
-        x = Math.max(0.105, 0.35 - 0.245 * Math.min(1, (elapsed - 4.2) / 1.8));
-      }
-      const y = h * 0.78;
+      const x = position.x;
+      const y = position.y * h;
       addDepthItem(y, () => {
-        drawCafeCharacterSafely(sceneCtx, x * w, y, { ...rider, kind: "rider", yRatio: 0.78, state: "entering" }, sec, { helmet: true, package: rider.hasPickupBag });
+        drawCafeCharacterSafely(sceneCtx, x * w, y, { ...rider, kind: "rider", yRatio: position.y, state: "entering" }, sec, { helmet: true, package: rider.hasPickupBag });
         if (elapsed >= 3.2 && elapsed < 4.2) drawRoomSpeechBubble(sceneCtx, x * w, y - 73, "배달 픽업합니다!");
       });
     });

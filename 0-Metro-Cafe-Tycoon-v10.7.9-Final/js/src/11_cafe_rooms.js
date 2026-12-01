@@ -212,6 +212,14 @@ window.getCafeRoomPickupBags = () => {
   }));
 };
 window.getCafeRoomPickupBagCount = () => window.getCafeRoomPickupBags().length;
+window.getCafeRoomDoorExitPoint = (width = window.innerWidth, height = window.innerHeight) => {
+  const w = Math.max(1, Number(width) || 1);
+  const doorWidth = Math.min(w * 0.10, 76);
+  return {
+    x: (w * 0.055 + doorWidth * 0.5) / w,
+    y: 0.61
+  };
+};
 window.spawnCafeRoomRider = (orderId = null) => {
   if (!orderId) return false;
   if (roomTravelers.some(traveler => traveler.orderId === orderId)) return false;
@@ -226,6 +234,21 @@ window.spawnCafeRoomRider = (orderId = null) => {
   return true;
 };
 window.getCafeRoomRiders = () => roomTravelers;
+window.getCafeRoomRiderPosition = (rider, now = performance.now() / 1000) => {
+  if (!rider) return null;
+  const elapsed = now - rider.startedAt;
+  const door = window.getCafeRoomDoorExitPoint();
+  const counter = { x: 0.35, y: 0.78 };
+  const mix = (from, to, progress) => from + (to - from) * Math.max(0, Math.min(1, progress));
+  if (elapsed < 0 || elapsed > 7.2) return null;
+  if (elapsed < 1.7) {
+    const progress = elapsed / 1.7;
+    return { x: mix(door.x, counter.x, progress), y: mix(door.y, counter.y, progress) };
+  }
+  if (elapsed < 4.2) return counter;
+  const progress = (elapsed - 4.2) / 1.8;
+  return { x: mix(counter.x, door.x, progress), y: mix(counter.y, door.y, progress) };
+};
 window.tickCafeRoomRiders = () => {
   const now = performance.now() / 1000;
   const packedOrders = typeof window.getPackedDeliveryOrders === "function"

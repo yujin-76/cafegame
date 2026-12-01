@@ -1,5 +1,5 @@
 // 초기화 · Firebase 연결 · 게임 데이터와 상태
-import { createCafeRenderer, drawRoomDecor } from "./graphics.js?v=10.7.13";
+import { createCafeRenderer, drawRoomDecor } from "./graphics.js?v=10.7.14";
     import { createEconomySystem, MAX_CAFE_MENUS } from "./economy.js";
     import { FURNITURE_CATALOG, ROOM_DECOR_CATALOG, ROOM_WALLPAPER_PRESETS, ROOM_FLOOR_PRESETS, getFurnitureById, getFurnitureSeatAnchors } from "./furniture.js";
     import { INGREDIENT_CATALOG, INGREDIENT_CATEGORIES, getIngredientById, evaluateCustomRecipe, evaluateCustomDessertRecipe } from "./ingredients.js";
@@ -101,7 +101,7 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js?v=10.7.13";
     //  - 상권 매출배율(mult)이 높을수록(강남·성수 등) 각 구간의 상단 배수를 적용합니다.
     //  - 신규 가입 초기 개업 보증금은 시작 자본(800만 원)에 맞춰 기존 값(openingDeposit)을 유지합니다.
     //  - 지점·건물의 16일 정산 수익은 기존 월세(legacyRent) 기준을 유지해 수익 인플레이션 없이 "지출"만 키웁니다.
-    const GAME_VERSION = "10.7.13";
+    const GAME_VERSION = "10.7.14";
     (function applyRealEstateRepriceV105() {
       const mults = METRO_LOCATIONS.map(l => l.mult);
       const lo = Math.min(...mults);
@@ -881,15 +881,21 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js?v=10.7.13";
     }
 
     function setHallExitRoute(customer) {
-      const aisleY = 0.70;
-      const side = customer.x < 0.5 ? 1 : -1;
-      const sideX = Math.max(0.06, Math.min(0.94, customer.x + side * 0.105));
-      const doorExitX = getMainHallWorldXAtScreenX(25 / Math.max(1, window.innerWidth), aisleY);
+      const exitY = 0.74;
+      const doorExitX = getMainHallWorldXAtScreenX(25 / Math.max(1, window.innerWidth), exitY);
+      customer.routeWaypoints = [{ x: doorExitX, y: exitY }];
+    }
+
+    function setEntranceExitRoute(customer) {
+      const width = Math.max(1, window.innerWidth);
+      const doorExit = typeof window.getCafeRoomDoorExitPoint === "function"
+        ? window.getCafeRoomDoorExitPoint(width, Math.max(1, window.innerHeight))
+        : { x: 0.055 + Math.min(width * 0.10, 76) / (2 * width), y: 0.61 };
+      const walkwayY = 0.84;
       customer.routeWaypoints = [
-        { x: sideX, y: customer.yRatio },
-        { x: sideX, y: aisleY },
-        { x: 0.50, y: aisleY },
-        { x: doorExitX, y: 0.74 }
+        { x: customer.x, y: walkwayY },
+        { x: doorExit.x, y: walkwayY },
+        { x: doorExit.x, y: doorExit.y }
       ];
     }
 
@@ -1119,10 +1125,14 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js?v=10.7.13";
             if (c.x <= 0.01) {
               c.roomStage = "event_left_exit";
               c.x = 0.90;
+              c.yRatio = 0.91;
+              c.room = "left";
+              c.routeWaypoints = [];
             }
           } else if (c.roomStage === "event_left_exit") {
-            c.x = Math.max(0.05, c.x - 0.17 * dt);
-            if (c.x <= 0.05) activeCustomers.splice(i, 1);
+            c.room = "left";
+            if (!Array.isArray(c.routeWaypoints) || !c.routeWaypoints.length) setEntranceExitRoute(c);
+            if (advanceCustomerRoute(c, dt, 0.17)) activeCustomers.splice(i, 1);
           }
           continue;
         }
@@ -1155,13 +1165,8 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js?v=10.7.13";
         }
         if (c.roomStage === "left_exit") {
           c.room = "left";
-          const rightEntryX = Math.max(0, 1 - 25 / Math.max(1, window.innerWidth));
-          c.x = Math.max(0.105, c.x - 0.20 * dt);
-          c.yRatio = 0.86;
-          if (c.x <= 0.105) {
-            c.exitDoorTimer = (Number(c.exitDoorTimer) || 0) + dt;
-            if (c.exitDoorTimer >= 0.35) activeCustomers.splice(i, 1);
-          }
+          if (!Array.isArray(c.routeWaypoints) || !c.routeWaypoints.length) setEntranceExitRoute(c);
+          if (advanceCustomerRoute(c, dt, 0.17)) activeCustomers.splice(i, 1);
           continue;
         }
         if (c.isTakeout && c.state === "takeout_waiting") {
@@ -1265,9 +1270,7 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js?v=10.7.13";
               c.room = "left";
               c.x = Math.max(0, 1 - 25 / Math.max(1, window.innerWidth));
               c.yRatio = 0.70;
-              c.exitDoorTimer = 0;
-              c.targetX = 0.105;
-              c.targetYRatio = c.yRatio;
+              setEntranceExitRoute(c);
             } else {
               activeCustomers.splice(i, 1);
             }
@@ -5961,7 +5964,7 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js?v=10.7.13";
         setCloudStatus("클라우드 저장을 불러왔습니다.", "synced");
         showToast(`☁️ '${state.cafeName}' 매장 데이터를 성공적으로 불러왔습니다!`, "sky");
         if (typeof window.consumeV105MigrationNotice === "function" && window.consumeV105MigrationNotice()) {
-          showToast("📢 v10.7.13 배달 픽업 동기화 개선이 적용됩니다.", "amber");
+          showToast("📢 v10.7.14 퇴장 동선·창밖 보행 개선이 적용됩니다.", "amber");
         }
       } catch (e) {
         console.error(e);
@@ -6581,9 +6584,9 @@ function ensureV105State() {
       id: `msg_v105_notice_${Date.now()}`,
       category: "notice",
       unread: true,
-      sender: "v10.7.13 배달 픽업 동기화 안내",
+      sender: "v10.7.14 퇴장 동선·창밖 보행 안내",
       time: `${state.day || 1}일차`,
-      text: "포장 주문마다 라이더 스폰·수령·정산을 동기화하고, 카운터 봉투를 대기 주문과 1:1로 맞췄습니다."
+      text: "매장 손님과 배달 라이더가 OPEN 출입문까지 걸어 나가고, 창밖 행인에 보행 애니메이션을 적용했습니다."
     });
   }
 }
@@ -7311,8 +7314,8 @@ window.buyMarketingCampaign = (id) => {
   saveCloudProgress(false);
 };
 
-// ==================== v10.7.13 배달 픽업 동기화 패치노트 ====================
-const PATCH_NOTES_VERSION = "10.7.13";
+// ==================== v10.7.14 퇴장 동선·창밖 보행 패치노트 ====================
+const PATCH_NOTES_VERSION = "10.7.14";
 let patchNotesAutoShown = false;
 
 function readSeenPatchVersion() {
@@ -7364,7 +7367,7 @@ window.syncPatchNotesBadge = () => {
 
 
 // v10.6 part 1: operating costs, stock holding, offline settlement and ingredient freshness.
-const CLIENT_VERSION = "10.7.13";
+const CLIENT_VERSION = "10.7.14";
 const FRESH_INGREDIENT_LIFE = {
   milk: 5,
   oat_milk: 6,
@@ -9294,6 +9297,14 @@ window.getCafeRoomPickupBags = () => {
   }));
 };
 window.getCafeRoomPickupBagCount = () => window.getCafeRoomPickupBags().length;
+window.getCafeRoomDoorExitPoint = (width = window.innerWidth, height = window.innerHeight) => {
+  const w = Math.max(1, Number(width) || 1);
+  const doorWidth = Math.min(w * 0.10, 76);
+  return {
+    x: (w * 0.055 + doorWidth * 0.5) / w,
+    y: 0.61
+  };
+};
 window.spawnCafeRoomRider = (orderId = null) => {
   if (!orderId) return false;
   if (roomTravelers.some(traveler => traveler.orderId === orderId)) return false;
@@ -9308,6 +9319,21 @@ window.spawnCafeRoomRider = (orderId = null) => {
   return true;
 };
 window.getCafeRoomRiders = () => roomTravelers;
+window.getCafeRoomRiderPosition = (rider, now = performance.now() / 1000) => {
+  if (!rider) return null;
+  const elapsed = now - rider.startedAt;
+  const door = window.getCafeRoomDoorExitPoint();
+  const counter = { x: 0.35, y: 0.78 };
+  const mix = (from, to, progress) => from + (to - from) * Math.max(0, Math.min(1, progress));
+  if (elapsed < 0 || elapsed > 7.2) return null;
+  if (elapsed < 1.7) {
+    const progress = elapsed / 1.7;
+    return { x: mix(door.x, counter.x, progress), y: mix(door.y, counter.y, progress) };
+  }
+  if (elapsed < 4.2) return counter;
+  const progress = (elapsed - 4.2) / 1.8;
+  return { x: mix(counter.x, door.x, progress), y: mix(counter.y, door.y, progress) };
+};
 window.tickCafeRoomRiders = () => {
   const now = performance.now() / 1000;
   const packedOrders = typeof window.getPackedDeliveryOrders === "function"
@@ -9403,14 +9429,16 @@ document.addEventListener("DOMContentLoaded", () => {
 
 window.getCafeStreetTrafficActors = seconds => {
   const sec = Number.isFinite(Number(seconds)) ? Number(seconds) : 0;
-  const pedestrians = [0, 1, 2].map(index => {
+  const pedestrians = [0, 1, 2, 3].map(index => {
     const direction = index % 2 === 0 ? 1 : -1;
-    const progress = ((sec * (0.055 + index * 0.009) + index * 0.39) % 1.3 + 1.3) % 1.3;
+    const speed = 0.055 + index * 0.009;
+    const progress = ((sec * speed + index * 0.39) % 1.3 + 1.3) % 1.3;
     return {
       spriteKey: `cust_${index}`,
       direction,
       x: direction > 0 ? progress - 0.15 : 1.15 - progress,
-      scale: 0.92 + index * 0.08
+      scale: 0.92 + index * 0.08,
+      walkPhase: progress * Math.PI * 2 * 20
     };
   });
   const motorcycles = [];
