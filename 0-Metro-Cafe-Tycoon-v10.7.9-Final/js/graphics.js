@@ -142,6 +142,14 @@ export function createCafeRenderer({ canvas, getState, getScenicMode, getCustome
   const CAFE_CHARACTER_SIZE = 72;
   const CAFE_CHARACTER_SCALE = 1.28;
 
+  function drawSafely(label, drawItem) {
+    try {
+      drawItem();
+    } catch (err) {
+      console.error(`Cafe render failed for ${label}:`, err);
+    }
+  }
+
   function getInteriorLightIntensity(state = getState()) {
     const rawMinute = Number(state?.minuteOfDay);
     const minute = Number.isFinite(rawMinute) ? ((rawMinute % 1440) + 1440) % 1440 : 480;
@@ -2441,6 +2449,7 @@ export function createCafeRenderer({ canvas, getState, getScenicMode, getCustome
   }
 
   function drawNearStreetPedestrian(ctx, rect, pedestrian, scale) {
+    if (!pedestrian || typeof pedestrian !== "object") return;
     const x = rect.x + pedestrian.x * rect.width;
     const sprite = sprites[`cust_${Math.max(0, Math.min(3, Number(pedestrian.appearanceIndex) || 0))}`];
     if (!isSpriteReady(`cust_${Math.max(0, Math.min(3, Number(pedestrian.appearanceIndex) || 0))}`)) return;
@@ -2509,14 +2518,19 @@ export function createCafeRenderer({ canvas, getState, getScenicMode, getCustome
     ctx.fillRect(rect.x, roadY - 2, rect.width, rect.height * 0.10);
     ctx.fillStyle = "rgba(255, 232, 174, 0.58)";
     ctx.fillRect(rect.x, sidewalkY, rect.width, 2);
-    const traffic = typeof window.getCafeStreetTrafficActors === "function"
+    const rawTraffic = typeof window.getCafeStreetTrafficActors === "function"
       ? window.getCafeStreetTrafficActors(sec)
-      : { pedestrians: [], motorcycles: [] };
-    traffic.motorcycles.forEach(bike => {
-      drawNearStreetMotorcycleWindow(ctx, rect, bike);
+      : null;
+    const traffic = rawTraffic && typeof rawTraffic === "object" ? rawTraffic : {};
+    const motorcycles = Array.isArray(traffic.motorcycles) ? traffic.motorcycles : [];
+    const pedestrians = Array.isArray(traffic.pedestrians) ? traffic.pedestrians : [];
+    motorcycles.forEach((bike, index) => {
+      drawSafely(`street motorcycle ${index}`, () => drawNearStreetMotorcycleWindow(ctx, rect, bike));
     });
-    const riders = typeof window.getCafeRoomRiders === "function" ? window.getCafeRoomRiders() : [];
-    riders.forEach(rider => {
+    const rawRiders = typeof window.getCafeRoomRiders === "function" ? window.getCafeRoomRiders() : [];
+    const riders = Array.isArray(rawRiders) ? rawRiders : [];
+    riders.forEach((rider, index) => {
+      if (!rider || typeof rider !== "object") return;
       const elapsed = sec - rider.startedAt;
       if (elapsed < 0 || elapsed > 7.2) return;
       const bikeX = elapsed < 1.6
@@ -2524,13 +2538,14 @@ export function createCafeRenderer({ canvas, getState, getScenicMode, getCustome
         : elapsed < 5.3
           ? 0.83
           : 0.83 + 0.34 * Math.min(1, (elapsed - 5.3) / 1.9);
-      drawNearStreetMotorcycleWindow(ctx, rect, { x: bikeX, direction: elapsed < 1.6 ? -1 : 1, phase: elapsed });
+      drawSafely(`delivery rider ${index}`, () => drawNearStreetMotorcycleWindow(ctx, rect, { x: bikeX, direction: elapsed < 1.6 ? -1 : 1, phase: elapsed }));
     });
     let lastPedestrianX = -Infinity;
-    traffic.pedestrians.slice().sort((a, b) => a.x - b.x).forEach(pedestrian => {
+    pedestrians.slice().filter(pedestrian => pedestrian && typeof pedestrian === "object")
+      .sort((a, b) => a.x - b.x).forEach((pedestrian, index) => {
       const x = rect.x + pedestrian.x * rect.width;
       if (x - lastPedestrianX < 110) return;
-      drawNearStreetPedestrian(ctx, rect, pedestrian, pedestrian.scale);
+      drawSafely(`street pedestrian ${index}`, () => drawNearStreetPedestrian(ctx, rect, pedestrian, pedestrian.scale));
       lastPedestrianX = x;
     });
     ctx.restore();
@@ -2604,17 +2619,23 @@ export function createCafeRenderer({ canvas, getState, getScenicMode, getCustome
     ctx.restore();
   }
 
-  function updateCafeRoomRiders(sec) {
-    const riders = typeof window.getCafeRoomRiders === "function" ? window.getCafeRoomRiders() : [];
-    (Array.isArray(state.deliveryOrders) ? state.deliveryOrders : [])
+  function updateCafeRoomRiders(sec, sceneState) {
+    const rawRiders = typeof window.getCafeRoomRiders === "function" ? window.getCafeRoomRiders() : [];
+    const riders = Array.isArray(rawRiders) ? rawRiders : [];
+    const orders = Array.isArray(sceneState?.deliveryOrders) ? sceneState.deliveryOrders : [];
+    orders
       .filter(order => order && order.status === "packed")
       .forEach(order => {
-        if (!riders.some(rider => rider.orderId === order.id) && typeof window.spawnCafeRoomRider === "function") {
+        if (!riders.some(rider => rider && rider.orderId === order.id) && typeof window.spawnCafeRoomRider === "function") {
           window.spawnCafeRoomRider(order.id);
         }
       });
     for (let index = riders.length - 1; index >= 0; index--) {
       const rider = riders[index];
+      if (!rider || typeof rider !== "object") {
+        riders.splice(index, 1);
+        continue;
+      }
       const elapsed = sec - rider.startedAt;
       const pickupAt = rider.orderId ? 3.0 : 3.65;
       if (elapsed >= pickupAt && !rider.pickupDone) {
@@ -2960,7 +2981,8 @@ export function createCafeRenderer({ canvas, getState, getScenicMode, getCustome
         if (decor && decor.id !== "room_left_packing_table") addDepthItem(h * 0.76, () => drawRoomDecor(sceneCtx, state, w, h, decorCatalog, id));
       });
     }
-    const customers = typeof window.getCafeRoomCustomers === "function" ? window.getCafeRoomCustomers() : [];
+    const roomCustomers = typeof window.getCafeRoomCustomers === "function" ? window.getCafeRoomCustomers() : [];
+    const customers = Array.isArray(roomCustomers) ? roomCustomers.filter(customer => customer && typeof customer === "object") : [];
     const visibleStages = room === "left"
       ? ["left_entry", "left_exit", "event_left", "event_left_exit"]
       : ["event_right", "event_right_exit_travel"];
@@ -2983,7 +3005,8 @@ export function createCafeRenderer({ canvas, getState, getScenicMode, getCustome
         }
       });
     });
-    const riders = typeof window.getCafeRoomRiders === "function" ? window.getCafeRoomRiders() : [];
+    const roomRiders = typeof window.getCafeRoomRiders === "function" ? window.getCafeRoomRiders() : [];
+    const riders = Array.isArray(roomRiders) ? roomRiders.filter(rider => rider && typeof rider === "object") : [];
     if (room === "left") riders.forEach(rider => {
       const elapsed = sec - rider.startedAt;
       const duration = rider.orderId ? 4.8 : 7.2;
@@ -3013,7 +3036,9 @@ export function createCafeRenderer({ canvas, getState, getScenicMode, getCustome
         if (collecting) drawRoomSpeechBubble(sceneCtx, x * w, y - 73, rider.orderId ? "배달 픽업합니다!" : "🛵 배달 바구니 픽업 완료!");
       });
     });
-    depthItems.sort((a, b) => a.footY - b.footY).forEach(item => item.draw());
+    depthItems.sort((a, b) => a.footY - b.footY).forEach((item, index) => {
+      drawSafely(`room object ${index}`, item.draw);
+    });
     sceneCtx.restore();
   }
 
@@ -3099,13 +3124,15 @@ export function createCafeRenderer({ canvas, getState, getScenicMode, getCustome
   function draw(timestamp) {
     const state = getState();
     const scenicMode = getScenicMode();
-    const activeCustomers = getCustomers().filter(customer =>
-      !customer.roomStage || customer.roomStage === "hall" || customer.roomStage === "hall_entry" || customer.roomStage === "hall_exit" || customer.roomStage === "event_center" || customer.roomStage === "event_center_exit"
+    const currentCustomers = getCustomers();
+    const activeCustomers = (Array.isArray(currentCustomers) ? currentCustomers : []).filter(customer =>
+      customer && typeof customer === "object" &&
+      (!customer.roomStage || customer.roomStage === "hall" || customer.roomStage === "hall_entry" || customer.roomStage === "hall_exit" || customer.roomStage === "event_center" || customer.roomStage === "event_center_exit")
     );
     const w = canvas.width = window.innerWidth;
     const h = canvas.height = window.innerHeight;
     const sec = timestamp * 0.001;
-    updateCafeRoomRiders(sec);
+    updateCafeRoomRiders(sec, state);
     if (state.activeRoom && state.activeRoom !== "center" && typeof window.drawCafeRoomOverlay === "function") {
       ctx.clearRect(0, 0, w, h);
       window.drawCafeRoomOverlay(ctx, w, h, sec);
@@ -3680,23 +3707,23 @@ export function createCafeRenderer({ canvas, getState, getScenicMode, getCustome
     backTableSlots.forEach((slot, idx) => {
       const styleId = placed[slot.key];
       if (!styleId) return;
-      drawTableSet(ctx, projectFloorX(w * slot.xRatio, slot.yRatio), h * slot.yRatio, styleId, idx, sec, interiorLightIntensity);
+      drawSafely(`back table ${slot.key}`, () => drawTableSet(ctx, projectFloorX(w * slot.xRatio, slot.yRatio), h * slot.yRatio, styleId, idx, sec, interiorLightIntensity));
     });
 
     backCustomers.filter(isSeated).forEach(c => {
-      window.drawCafeRoomPixelCharacter(ctx, projectFloorX(c.x * w, c.yRatio || 0.615), h * (c.yRatio || 0.615), c, c.timer, { layer: "lower" });
+      drawSafely("back customer lower layer", () => window.drawCafeRoomPixelCharacter(ctx, projectFloorX(c.x * w, c.yRatio || 0.615), h * (c.yRatio || 0.615), c, c.timer, { layer: "lower" }));
     });
     backTableSlots.forEach((slot, idx) => {
       const styleId = placed[slot.key];
       if (!styleId) return;
-      drawTableSurface(ctx, projectFloorX(w * slot.xRatio, slot.yRatio), h * slot.yRatio, styleId, idx, sec, interiorLightIntensity);
+      drawSafely(`back table surface ${slot.key}`, () => drawTableSurface(ctx, projectFloorX(w * slot.xRatio, slot.yRatio), h * slot.yRatio, styleId, idx, sec, interiorLightIntensity));
     });
 
     backCustomers.filter(isSeated).forEach(c => {
-      window.drawCafeRoomPixelCharacter(ctx, projectFloorX(c.x * w, c.yRatio || 0.615), h * (c.yRatio || 0.615), c, c.timer, { layer: "upper" });
+      drawSafely("back customer upper layer", () => window.drawCafeRoomPixelCharacter(ctx, projectFloorX(c.x * w, c.yRatio || 0.615), h * (c.yRatio || 0.615), c, c.timer, { layer: "upper" }));
     });
     backCustomers.filter(c => !isSeated(c)).forEach(c => {
-      window.drawCafeRoomPixelCharacter(ctx, projectFloorX(c.x * w, c.yRatio || 0.615), h * (c.yRatio || 0.615), c, c.timer);
+      drawSafely("back moving customer", () => window.drawCafeRoomPixelCharacter(ctx, projectFloorX(c.x * w, c.yRatio || 0.615), h * (c.yRatio || 0.615), c, c.timer));
     });
 
     // ==================== 7. 앞쪽 홀 플로어 소품 & 추가 테이블 (3석) ====================
@@ -3712,23 +3739,23 @@ export function createCafeRenderer({ canvas, getState, getScenicMode, getCustome
     frontTableSlots.forEach((slot, idx) => {
       const styleId = placed[slot.key];
       if (!styleId) return;
-      drawTableSet(ctx, projectFloorX(w * slot.xRatio, slot.yRatio), h * slot.yRatio, styleId, idx + 3, sec, interiorLightIntensity);
+      drawSafely(`front table ${slot.key}`, () => drawTableSet(ctx, projectFloorX(w * slot.xRatio, slot.yRatio), h * slot.yRatio, styleId, idx + 3, sec, interiorLightIntensity));
     });
 
     frontCustomers.filter(isSeated).forEach(c => {
-      window.drawCafeRoomPixelCharacter(ctx, projectFloorX(c.x * w, c.yRatio || 0.785), h * (c.yRatio || 0.785), c, c.timer, { layer: "lower" });
+      drawSafely("front customer lower layer", () => window.drawCafeRoomPixelCharacter(ctx, projectFloorX(c.x * w, c.yRatio || 0.785), h * (c.yRatio || 0.785), c, c.timer, { layer: "lower" }));
     });
     frontTableSlots.forEach((slot, idx) => {
       const styleId = placed[slot.key];
       if (!styleId) return;
-      drawTableSurface(ctx, projectFloorX(w * slot.xRatio, slot.yRatio), h * slot.yRatio, styleId, idx + 3, sec, interiorLightIntensity);
+      drawSafely(`front table surface ${slot.key}`, () => drawTableSurface(ctx, projectFloorX(w * slot.xRatio, slot.yRatio), h * slot.yRatio, styleId, idx + 3, sec, interiorLightIntensity));
     });
 
     frontCustomers.filter(isSeated).forEach(c => {
-      window.drawCafeRoomPixelCharacter(ctx, projectFloorX(c.x * w, c.yRatio || 0.785), h * (c.yRatio || 0.785), c, c.timer, { layer: "upper" });
+      drawSafely("front customer upper layer", () => window.drawCafeRoomPixelCharacter(ctx, projectFloorX(c.x * w, c.yRatio || 0.785), h * (c.yRatio || 0.785), c, c.timer, { layer: "upper" }));
     });
     frontCustomers.filter(c => !isSeated(c)).forEach(c => {
-      window.drawCafeRoomPixelCharacter(ctx, projectFloorX(c.x * w, c.yRatio || 0.785), h * (c.yRatio || 0.785), c, c.timer);
+      drawSafely("front moving customer", () => window.drawCafeRoomPixelCharacter(ctx, projectFloorX(c.x * w, c.yRatio || 0.785), h * (c.yRatio || 0.785), c, c.timer));
     });
 
     // ==================== 8. 아늑한 공기 중 따뜻한 빛방울 부유 효과 ====================
@@ -3743,7 +3770,7 @@ export function createCafeRenderer({ canvas, getState, getScenicMode, getCustome
     });
 
     // ==================== 9. 손님 말풍선 (최상단 레이어) ====================
-    activeCustomers.forEach(c => {
+    activeCustomers.forEach(c => drawSafely("customer overlay", () => {
       const cx = projectFloorX(c.x * w, c.yRatio || 0.615);
       const cy = h * (c.yRatio || 0.615);
       if (c.hasPickupBag) {
@@ -3753,7 +3780,7 @@ export function createCafeRenderer({ canvas, getState, getScenicMode, getCustome
         ctx.fillText("🛍️", cx + 24, cy - 14);
       }
       if (c.bubbleText) drawCustomerBubble(ctx, cx, cy, c, c.timer);
-    });
+    }));
 
     ctx.restore();
   }

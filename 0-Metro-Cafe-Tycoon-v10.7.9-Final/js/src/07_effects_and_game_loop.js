@@ -211,7 +211,11 @@
         }
       }
       if (!window.isForcedVersionPause) updateCustomers(dt);
-      cafeRenderer.draw(now);
+      try {
+        cafeRenderer.draw(now);
+      } catch (err) {
+        console.error("Cafe canvas render failed:", err);
+      }
       if (typeof window.cleanupSnsComplaints === "function") window.cleanupSnsComplaints();
       requestAnimationFrame(mainLoop);
     }

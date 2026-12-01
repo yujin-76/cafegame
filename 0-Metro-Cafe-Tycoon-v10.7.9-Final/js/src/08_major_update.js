@@ -92,9 +92,9 @@ function ensureV105State() {
       id: `msg_v105_notice_${Date.now()}`,
       category: "notice",
       unread: true,
-      sender: "v10.7.11 시각·동선 안정화 안내",
+      sender: "v10.7.12 렌더링 긴급 복구 안내",
       time: `${state.day || 1}일차`,
-      text: "배달 봉투·라이더 수령 연출, 통유리창 트래픽·날씨, 착석 깊이 정렬, 현관 픽업존 겹침 문제가 개선되었습니다."
+      text: "캔버스 렌더링 예외를 수정해 메인 게임 화면 블랙아웃 문제를 복구했습니다."
     });
   }
 }
@@ -837,8 +837,8 @@ window.buyMarketingCampaign = (id) => {
   saveCloudProgress(false);
 };
 
-// ==================== v10.7.11 시각·동선 안정화 패치노트 ====================
-const PATCH_NOTES_VERSION = "10.7.11";
+// ==================== v10.7.12 캔버스 렌더링 긴급 복구 패치노트 ====================
+const PATCH_NOTES_VERSION = "10.7.12";
 let patchNotesAutoShown = false;
 
 function readSeenPatchVersion() {

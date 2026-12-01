@@ -97,9 +97,9 @@
         <span id="hudRegulars" class="rounded-full border border-rose-900/70 bg-rose-950/50 px-2 py-1 text-[9px] font-bold text-rose-300 whitespace-nowrap">0/8명 · 1개점</span>
         <button id="patchNotesBadgeBtn" type="button" onclick="openPatchNotes()"
           class="relative bg-amber-500/15 hover:bg-amber-500/30 border border-amber-400/60 text-amber-200 px-2 py-1 rounded-xl text-[10px] sm:text-xs font-extrabold flex items-center gap-1 transition whitespace-nowrap"
-          title="v10.7.11 최신 변경 사항 보기">
+          title="v10.7.12 최신 변경 사항 보기">
           <span>📢</span>
-          <span>v10.7.11 패치노트</span>
+          <span>v10.7.12 패치노트</span>
           <span id="patchNotesNewDot" class="hidden absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-rose-500 border border-stone-950"></span>
         </button>
         <button id="toastHistoryBtn" type="button" onclick="toggleToastHistory()"
@@ -733,25 +733,23 @@
   <script type="module" src="js/game.js"></script>
 
   <!-- ==================== 튜토리얼 / 기능 가이드 모달 ==================== -->
-  <!-- ==================== v10.7.11 최신 변경 사항 패치노트 모달 ==================== -->
+  <!-- ==================== v10.7.12 최신 변경 사항 패치노트 모달 ==================== -->
   <div id="patchNotesModal" class="hidden fixed inset-0 z-[80] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3">
     <div class="bg-stone-900 border-2 border-amber-500/60 rounded-3xl max-w-lg w-full max-h-[88vh] flex flex-col shadow-2xl">
       <div class="px-5 pt-4 pb-2 flex items-start justify-between gap-2">
         <div>
-          <div class="text-[11px] font-extrabold text-amber-300">📢 UPDATE · v10.7.11 시각·동선 안정화</div>
+          <div class="text-[11px] font-extrabold text-amber-300">📢 UPDATE · v10.7.12 캔버스 렌더링 긴급 복구</div>
           <h3 class="text-base sm:text-lg font-black text-white">Metro Cafe Tycoon 패치노트</h3>
         </div>
         <button type="button" onclick="closePatchNotes()" class="w-8 h-8 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-300 text-sm font-black" title="닫기 (다음 접속 때 다시 표시)">✕</button>
       </div>
       <div class="px-5 pb-3 overflow-y-auto space-y-3 text-xs text-stone-300 leading-relaxed">
         <section class="rounded-2xl border border-amber-500/40 bg-amber-950/25 p-3">
-          <div class="font-black text-amber-200 mb-1">✨ v10.7.11 시각·동선 안정화</div>
+          <div class="font-black text-amber-200 mb-1">✨ v10.7.12 캔버스 렌더링 긴급 복구</div>
           <ul class="list-disc pl-4 space-y-0.5">
-            <li>배달 포장 시 주문번호 태그가 있는 크라프트 봉투를 카운터에 표시하고, 라이더가 왼쪽 출입문으로 들어와 수령 후 정산·퇴장합니다.</li>
-            <li>창밖 행인을 부드러운 손님 일러스트로 통일해 상반신이 보이게 하고, 오토바이와 함께 유리창 안쪽에만 클리핑했습니다.</li>
-            <li>이벤트룸과 메인 홀의 창밖 날씨 파티클 렌더러를 통일했습니다.</li>
-            <li>테이블 의자 착석 위치와 Y-깊이 정렬을 조정하고, 하단 행인 잔상을 제거했으며 토스트를 상단 3탭 아래로 내렸습니다.</li>
-            <li>현관 카운터에 PICKUP 표식과 바구니를 더하고, 떠 있는 자루·상자와 겹치는 직원·손님 연출을 정리했습니다.</li>
+            <li>방 렌더링 중 상태 참조 오류로 게임 캔버스가 비어 보이던 블랙아웃 원인을 수정했습니다.</li>
+            <li>라이더·방 오브젝트 렌더 오류를 격리하고, 캔버스 그리기 예외가 게임 루프를 중단시키지 않도록 보호했습니다.</li>
+            <li>메인 홀·현관·이벤트룸 첫 프레임 렌더링을 확인하고 버전 및 패치 알림을 갱신했습니다.</li>
           </ul>
         </section>
         <div class="patch-notes-legacy hidden">
@@ -783,7 +781,7 @@
         <section class="rounded-2xl border border-stone-800 bg-stone-950/80 p-3">
           <div class="font-black text-emerald-200 mb-1">📢 4. 패치노트 시스템</div>
           <ul class="list-disc pl-4 space-y-0.5">
-            <li>업데이트 때마다 이 창이 1회 자동 표시되며, 상단 <b>📢 v10.7.11 패치노트</b> 버튼으로 언제든 다시 열 수 있습니다.</li>
+            <li>업데이트 때마다 이 창이 1회 자동 표시되며, 상단 <b>📢 v10.7.12 패치노트</b> 버튼으로 언제든 다시 열 수 있습니다.</li>
           </ul>
         </section>
         <section class="rounded-2xl border border-stone-800 bg-stone-950/80 p-3">

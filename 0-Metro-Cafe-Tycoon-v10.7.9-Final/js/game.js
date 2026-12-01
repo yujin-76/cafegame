@@ -101,7 +101,7 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
     //  - 상권 매출배율(mult)이 높을수록(강남·성수 등) 각 구간의 상단 배수를 적용합니다.
     //  - 신규 가입 초기 개업 보증금은 시작 자본(800만 원)에 맞춰 기존 값(openingDeposit)을 유지합니다.
     //  - 지점·건물의 16일 정산 수익은 기존 월세(legacyRent) 기준을 유지해 수익 인플레이션 없이 "지출"만 키웁니다.
-    const GAME_VERSION = "10.7.11";
+    const GAME_VERSION = "10.7.12";
     (function applyRealEstateRepriceV105() {
       const mults = METRO_LOCATIONS.map(l => l.mult);
       const lo = Math.min(...mults);
@@ -5971,7 +5971,7 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
         setCloudStatus("클라우드 저장을 불러왔습니다.", "synced");
         showToast(`☁️ '${state.cafeName}' 매장 데이터를 성공적으로 불러왔습니다!`, "sky");
         if (typeof window.consumeV105MigrationNotice === "function" && window.consumeV105MigrationNotice()) {
-          showToast("📢 v10.7.11 시각·동선 안정화 업데이트가 적용됩니다.", "amber");
+          showToast("📢 v10.7.12 렌더링 긴급 복구 업데이트가 적용됩니다.", "amber");
         }
         loadedSuccessfully = true;
       } catch (e) {
@@ -6476,7 +6476,11 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
         }
       }
       if (!window.isForcedVersionPause) updateCustomers(dt);
-      cafeRenderer.draw(now);
+      try {
+        cafeRenderer.draw(now);
+      } catch (err) {
+        console.error("Cafe canvas render failed:", err);
+      }
       if (typeof window.cleanupSnsComplaints === "function") window.cleanupSnsComplaints();
       requestAnimationFrame(mainLoop);
     }
@@ -6606,9 +6610,9 @@ function ensureV105State() {
       id: `msg_v105_notice_${Date.now()}`,
       category: "notice",
       unread: true,
-      sender: "v10.7.11 시각·동선 안정화 안내",
+      sender: "v10.7.12 렌더링 긴급 복구 안내",
       time: `${state.day || 1}일차`,
-      text: "배달 봉투·라이더 수령 연출, 통유리창 트래픽·날씨, 착석 깊이 정렬, 현관 픽업존 겹침 문제가 개선되었습니다."
+      text: "캔버스 렌더링 예외를 수정해 메인 게임 화면 블랙아웃 문제를 복구했습니다."
     });
   }
 }
@@ -7351,8 +7355,8 @@ window.buyMarketingCampaign = (id) => {
   saveCloudProgress(false);
 };
 
-// ==================== v10.7.11 시각·동선 안정화 패치노트 ====================
-const PATCH_NOTES_VERSION = "10.7.11";
+// ==================== v10.7.12 캔버스 렌더링 긴급 복구 패치노트 ====================
+const PATCH_NOTES_VERSION = "10.7.12";
 let patchNotesAutoShown = false;
 
 function readSeenPatchVersion() {
@@ -7404,7 +7408,7 @@ window.syncPatchNotesBadge = () => {
 
 
 // v10.6 part 1: operating costs, stock holding, offline settlement and ingredient freshness.
-const CLIENT_VERSION = "10.7.11";
+const CLIENT_VERSION = "10.7.12";
 const FRESH_INGREDIENT_LIFE = {
   milk: 5,
   oat_milk: 6,
