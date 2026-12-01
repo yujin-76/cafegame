@@ -24,6 +24,7 @@
     .hud-layer {
       transition: opacity 0.45s ease, transform 0.45s ease;
     }
+    #toastContainer { pointer-events: none; }
     body.scenic-mode .hud-layer {
       opacity: 0;
       pointer-events: none;

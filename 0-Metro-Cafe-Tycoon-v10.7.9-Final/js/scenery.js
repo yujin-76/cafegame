@@ -513,6 +513,28 @@ export function getCafeWindowStreetLayers(rect) {
   };
 }
 
+export function drawWindowWeather(ctx, rect, weather, seconds) {
+  if (!ctx || !rect || weather !== "rain") return;
+  ctx.save();
+  try {
+    ctx.beginPath();
+    ctx.rect(rect.x, rect.y, rect.width, rect.height);
+    ctx.clip();
+    ctx.strokeStyle = "rgba(186, 230, 253, 0.65)";
+    ctx.lineWidth = 1;
+    for (let drop = 0; drop < 24; drop++) {
+      const x = rect.x + ((drop * 83 + seconds * 65) % 100) * rect.width / 100;
+      const y = rect.y + ((drop * 47 + seconds * 115) % 70) * rect.height / 100;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x - 2, y + 12);
+      ctx.stroke();
+    }
+  } finally {
+    ctx.restore();
+  }
+}
+
 export function drawLocationWindowScenery(ctx, { w, h, horizonY, isNight, isSunset, seasonIdx, weather, sec, locationId, clipRect }) {
   const cfg = getLocationSceneryConfig(locationId);
   const isSnow = weather === "snow" || seasonIdx === 3;

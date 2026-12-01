@@ -20,7 +20,7 @@
       const anchor = getFurnitureSeatAnchors(state.placedFurniture?.[slotId])[seatSide];
       const width = Math.max(1, window.innerWidth);
       const height = Math.max(1, window.innerHeight);
-      const yRatio = slot.yRatio + (anchor.y - 10) / height;
+      const yRatio = slot.yRatio + (anchor.y - 12) / height;
       const tableDepth = 0.82 + Math.max(0, Math.min(1, (slot.yRatio - 0.53) / 0.47)) * 0.18;
       const characterDepth = 0.82 + Math.max(0, Math.min(1, (yRatio - 0.53) / 0.47)) * 0.18;
       const tableScreenX = width * 0.5 + (slot.x * width - width * 0.5) * tableDepth;
@@ -311,12 +311,12 @@
           c.room = "left";
           const roomExitX = Math.max(0, 1 - 25 / Math.max(1, window.innerWidth));
           c.x = Math.min(roomExitX, c.x + 0.20 * dt);
-          c.yRatio = 0.74;
+          c.yRatio = 0.86;
           if (c.x >= roomExitX) {
             c.roomStage = "hall_entry";
             c.room = "center";
-            c.x = getMainHallWorldXAtScreenX(25 / Math.max(1, window.innerWidth), c.yRatio);
             c.yRatio = 0.74;
+            c.x = getMainHallWorldXAtScreenX(25 / Math.max(1, window.innerWidth), c.yRatio);
             setHallEntryRoute(c);
           }
           continue;
@@ -325,8 +325,7 @@
           c.room = "left";
           const rightEntryX = Math.max(0, 1 - 25 / Math.max(1, window.innerWidth));
           c.x = Math.max(0.105, c.x - 0.20 * dt);
-          const corridorProgress = Math.max(0, Math.min(1, (c.x - 0.105) / Math.max(0.001, rightEntryX - 0.105)));
-          c.yRatio = 0.74 - 0.04 * corridorProgress;
+          c.yRatio = 0.86;
           if (c.x <= 0.105) {
             c.exitDoorTimer = (Number(c.exitDoorTimer) || 0) + dt;
             if (c.exitDoorTimer >= 0.35) activeCustomers.splice(i, 1);

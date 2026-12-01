@@ -194,26 +194,35 @@
       const dt = Math.min(0.1, (now - lastFrameTime) / 1000);
       lastFrameTime = now;
 
-      if (state.playerId && !window.isForcedVersionPause) {
-        const spd = typeof gameSpeed === "number" ? gameSpeed : 1;
-        const minuteOfDay = Number(state.minuteOfDay);
-        state.minuteOfDay = Number.isFinite(minuteOfDay) ? minuteOfDay : 480;
-        state.minuteOfDay += 8 * dt * spd;
-        while (state.minuteOfDay >= 1440) {
-          state.minuteOfDay -= 1440;
-          advanceDayAndWeather();
-        }
+      try {
+        if (state.playerId && !window.isForcedVersionPause) {
+          const spd = typeof gameSpeed === "number" ? gameSpeed : 1;
+          const minuteOfDay = Number(state.minuteOfDay);
+          state.minuteOfDay = Number.isFinite(minuteOfDay) ? minuteOfDay : 480;
+          state.minuteOfDay += 8 * dt * spd;
+          while (state.minuteOfDay >= 1440) {
+            state.minuteOfDay -= 1440;
+            advanceDayAndWeather();
+          }
 
-        simAccumulator += dt * spd;
-        while (simAccumulator >= 1.0) {
-          simAccumulator -= 1.0;
-          runOneSimStep();
+          simAccumulator += dt * spd;
+          while (simAccumulator >= 1.0) {
+            simAccumulator -= 1.0;
+            runOneSimStep();
+          }
         }
+        if (!window.isForcedVersionPause) updateCustomers(dt);
+        try {
+          cafeRenderer.draw(now);
+        } catch (error) {
+          console.error(error);
+        }
+        if (typeof window.cleanupSnsComplaints === "function") window.cleanupSnsComplaints();
+      } catch (error) {
+        console.error(error);
+      } finally {
+        requestAnimationFrame(mainLoop);
       }
-      if (!window.isForcedVersionPause) updateCustomers(dt);
-      cafeRenderer.draw(now);
-      if (typeof window.cleanupSnsComplaints === "function") window.cleanupSnsComplaints();
-      requestAnimationFrame(mainLoop);
     }
     requestAnimationFrame(mainLoop);
 

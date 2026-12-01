@@ -1,5 +1,5 @@
 // 초기화 · Firebase 연결 · 게임 데이터와 상태
-import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
+import { createCafeRenderer, drawRoomDecor } from "./graphics.js?v=10.7.11-fix2&rev=2";
     import { createEconomySystem, MAX_CAFE_MENUS } from "./economy.js";
     import { FURNITURE_CATALOG, ROOM_DECOR_CATALOG, ROOM_WALLPAPER_PRESETS, ROOM_FLOOR_PRESETS, getFurnitureById, getFurnitureSeatAnchors } from "./furniture.js";
     import { INGREDIENT_CATALOG, INGREDIENT_CATEGORIES, getIngredientById, evaluateCustomRecipe, evaluateCustomDessertRecipe } from "./ingredients.js";
@@ -101,7 +101,7 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
     //  - 상권 매출배율(mult)이 높을수록(강남·성수 등) 각 구간의 상단 배수를 적용합니다.
     //  - 신규 가입 초기 개업 보증금은 시작 자본(800만 원)에 맞춰 기존 값(openingDeposit)을 유지합니다.
     //  - 지점·건물의 16일 정산 수익은 기존 월세(legacyRent) 기준을 유지해 수익 인플레이션 없이 "지출"만 키웁니다.
-    const GAME_VERSION = "10.7.10-fix1";
+    const GAME_VERSION = "10.7.11-fix2";
     (function applyRealEstateRepriceV105() {
       const mults = METRO_LOCATIONS.map(l => l.mult);
       const lo = Math.min(...mults);
@@ -851,7 +851,7 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
       const anchor = getFurnitureSeatAnchors(state.placedFurniture?.[slotId])[seatSide];
       const width = Math.max(1, window.innerWidth);
       const height = Math.max(1, window.innerHeight);
-      const yRatio = slot.yRatio + (anchor.y - 10) / height;
+      const yRatio = slot.yRatio + (anchor.y - 12) / height;
       const tableDepth = 0.82 + Math.max(0, Math.min(1, (slot.yRatio - 0.53) / 0.47)) * 0.18;
       const characterDepth = 0.82 + Math.max(0, Math.min(1, (yRatio - 0.53) / 0.47)) * 0.18;
       const tableScreenX = width * 0.5 + (slot.x * width - width * 0.5) * tableDepth;
@@ -1142,12 +1142,12 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
           c.room = "left";
           const roomExitX = Math.max(0, 1 - 25 / Math.max(1, window.innerWidth));
           c.x = Math.min(roomExitX, c.x + 0.20 * dt);
-          c.yRatio = 0.74;
+          c.yRatio = 0.86;
           if (c.x >= roomExitX) {
             c.roomStage = "hall_entry";
             c.room = "center";
-            c.x = getMainHallWorldXAtScreenX(25 / Math.max(1, window.innerWidth), c.yRatio);
             c.yRatio = 0.74;
+            c.x = getMainHallWorldXAtScreenX(25 / Math.max(1, window.innerWidth), c.yRatio);
             setHallEntryRoute(c);
           }
           continue;
@@ -1156,8 +1156,7 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
           c.room = "left";
           const rightEntryX = Math.max(0, 1 - 25 / Math.max(1, window.innerWidth));
           c.x = Math.max(0.105, c.x - 0.20 * dt);
-          const corridorProgress = Math.max(0, Math.min(1, (c.x - 0.105) / Math.max(0.001, rightEntryX - 0.105)));
-          c.yRatio = 0.74 - 0.04 * corridorProgress;
+          c.yRatio = 0.86;
           if (c.x <= 0.105) {
             c.exitDoorTimer = (Number(c.exitDoorTimer) || 0) + dt;
             if (c.exitDoorTimer >= 0.35) activeCustomers.splice(i, 1);
@@ -5961,7 +5960,7 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
         setCloudStatus("클라우드 저장을 불러왔습니다.", "synced");
         showToast(`☁️ '${state.cafeName}' 매장 데이터를 성공적으로 불러왔습니다!`, "sky");
         if (typeof window.consumeV105MigrationNotice === "function" && window.consumeV105MigrationNotice()) {
-          showToast("📢 v10.7.10-fix1 로그인·저장·배달 안정화가 적용됩니다.", "amber");
+          showToast("📢 v10.7.11-fix2 시각·배달 연출 안정화가 적용됩니다.", "amber");
         }
       } catch (e) {
         console.error(e);
@@ -6425,26 +6424,35 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js";
       const dt = Math.min(0.1, (now - lastFrameTime) / 1000);
       lastFrameTime = now;
 
-      if (state.playerId && !window.isForcedVersionPause) {
-        const spd = typeof gameSpeed === "number" ? gameSpeed : 1;
-        const minuteOfDay = Number(state.minuteOfDay);
-        state.minuteOfDay = Number.isFinite(minuteOfDay) ? minuteOfDay : 480;
-        state.minuteOfDay += 8 * dt * spd;
-        while (state.minuteOfDay >= 1440) {
-          state.minuteOfDay -= 1440;
-          advanceDayAndWeather();
-        }
+      try {
+        if (state.playerId && !window.isForcedVersionPause) {
+          const spd = typeof gameSpeed === "number" ? gameSpeed : 1;
+          const minuteOfDay = Number(state.minuteOfDay);
+          state.minuteOfDay = Number.isFinite(minuteOfDay) ? minuteOfDay : 480;
+          state.minuteOfDay += 8 * dt * spd;
+          while (state.minuteOfDay >= 1440) {
+            state.minuteOfDay -= 1440;
+            advanceDayAndWeather();
+          }
 
-        simAccumulator += dt * spd;
-        while (simAccumulator >= 1.0) {
-          simAccumulator -= 1.0;
-          runOneSimStep();
+          simAccumulator += dt * spd;
+          while (simAccumulator >= 1.0) {
+            simAccumulator -= 1.0;
+            runOneSimStep();
+          }
         }
+        if (!window.isForcedVersionPause) updateCustomers(dt);
+        try {
+          cafeRenderer.draw(now);
+        } catch (error) {
+          console.error(error);
+        }
+        if (typeof window.cleanupSnsComplaints === "function") window.cleanupSnsComplaints();
+      } catch (error) {
+        console.error(error);
+      } finally {
+        requestAnimationFrame(mainLoop);
       }
-      if (!window.isForcedVersionPause) updateCustomers(dt);
-      cafeRenderer.draw(now);
-      if (typeof window.cleanupSnsComplaints === "function") window.cleanupSnsComplaints();
-      requestAnimationFrame(mainLoop);
     }
     requestAnimationFrame(mainLoop);
 
@@ -6572,9 +6580,9 @@ function ensureV105State() {
       id: `msg_v105_notice_${Date.now()}`,
       category: "notice",
       unread: true,
-      sender: "v10.7.10-fix1 로그인·저장·배달 안정화 안내",
+      sender: "v10.7.11-fix2 시각·배달 연출 안정화 안내",
       time: `${state.day || 1}일차`,
-      text: "로그인 직후 매장 진입, 안전한 세이브, 배달 포장 중복 및 정산 금액을 안정화했습니다."
+      text: "배달 픽업 라이더 연출, 창밖 스프라이트·날씨, 좌석 정렬과 현관 동선을 안정화했습니다."
     });
   }
 }
@@ -7302,8 +7310,8 @@ window.buyMarketingCampaign = (id) => {
   saveCloudProgress(false);
 };
 
-// ==================== v10.7.10-fix1 로그인·저장·배달 안정화 패치노트 ====================
-const PATCH_NOTES_VERSION = "10.7.10-fix1";
+// ==================== v10.7.11-fix2 시각·배달 연출 안정화 패치노트 ====================
+const PATCH_NOTES_VERSION = "10.7.11-fix2";
 let patchNotesAutoShown = false;
 
 function readSeenPatchVersion() {
@@ -7355,7 +7363,7 @@ window.syncPatchNotesBadge = () => {
 
 
 // v10.6 part 1: operating costs, stock holding, offline settlement and ingredient freshness.
-const CLIENT_VERSION = "10.7.10-fix1";
+const CLIENT_VERSION = "10.7.11-fix2";
 const FRESH_INGREDIENT_LIFE = {
   milk: 5,
   oat_milk: 6,
@@ -8168,88 +8176,6 @@ const HANDS_ON_TUTORIAL_MISSIONS = [
     if (typeof window.switchPosTab === "function") window.switchPosTab("menu");
   };
 
-  function drawPasserbyHead(ctx, x, headY, seed, isNight, weather, cupRaised, riderHelmet = false) {
-    const scale = 1 + (seed % 3) * 0.08;
-    const radius = 8 * scale;
-    const hair = ["#292524", "#44403c", "#78350f", "#1e293b"][Math.floor(seed * 1000) % 4];
-    ctx.fillStyle = hair;
-    ctx.beginPath();
-    ctx.arc(x, headY, radius, Math.PI, 0);
-    ctx.lineTo(x + radius, headY + 2);
-    ctx.quadraticCurveTo(x, headY + 8, x - radius, headY + 2);
-    ctx.fill();
-    if (seed > 0.7) {
-      ctx.fillStyle = isNight ? "#1e293b" : "#334155";
-      ctx.beginPath();
-      ctx.ellipse(x, headY - 5, radius + 3, 3, 0, Math.PI, 0);
-      ctx.fill();
-    }
-    if (riderHelmet) {
-      ctx.fillStyle = "#facc15";
-      ctx.beginPath();
-      ctx.arc(x, headY - 2, radius + 3, Math.PI, 0);
-      ctx.lineTo(x + radius + 5, headY + 1);
-      ctx.lineTo(x - radius - 5, headY + 1);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = "#1f2937";
-      ctx.fillRect(x - radius - 4, headY + 1, (radius + 4) * 2, 2);
-    }
-    if (weather === "rain") {
-      ctx.fillStyle = isNight ? "rgba(30, 41, 59, 0.92)" : "rgba(59, 130, 246, 0.88)";
-      ctx.beginPath();
-      ctx.arc(x, headY - 8, radius + 9, Math.PI, 0);
-      ctx.quadraticCurveTo(x, headY - 13, x - radius - 9, headY - 8);
-      ctx.fill();
-      ctx.strokeStyle = "rgba(226, 232, 240, 0.65)";
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(x, headY - 8);
-      ctx.lineTo(x, headY + 4);
-      ctx.stroke();
-    }
-    if (cupRaised) {
-      const cupY = headY + 5;
-      ctx.fillStyle = isNight ? "#fef3c7" : "#fff7ed";
-      ctx.fillRect(x + 10, cupY, 8, 8);
-      ctx.fillStyle = "#92400e";
-      ctx.fillRect(x + 11, cupY + 1, 6, 2);
-      ctx.fillStyle = "#f8fafc";
-      ctx.fillRect(x + 12, cupY - 2, 4, 2);
-    }
-  }
-  window.drawCafePassersby = (ctx, w, h, sec, isNight, weather) => {
-    if (!ctx || !w || !h) return;
-    const top = h * 0.81;
-    const bottom = h * 0.98;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, top, w, bottom - top);
-    ctx.clip();
-    ctx.globalAlpha = isNight ? 0.88 : 0.95;
-    const ambientPeriod = Math.floor(sec / 5.5);
-    const ambientPhase = (sec % 5.5) / 5.5;
-    const direction = ambientPeriod % 2 === 0 ? 1 : -1;
-    const ambientX = direction > 0 ? -20 + ambientPhase * (w + 40) : w + 20 - ambientPhase * (w + 40);
-    drawPasserbyHead(ctx, ambientX, h * 0.91, (ambientPeriod * 0.37) % 1, isNight, weather, false);
-
-    const active = (typeof window.getCafePasserbyEvents === "function" ? window.getCafePasserbyEvents() : [])
-      .filter(event => Date.now() - Number(event.startedAt) < 5200);
-    active.forEach(event => {
-      const elapsed = Math.max(0, (Date.now() - Number(event.startedAt)) / 1000);
-      const pickupX = w * 0.68;
-      const x = elapsed < 1.25 ? pickupX : Math.min(w + 30, pickupX + (elapsed - 1.25) * 62);
-      const deliveryPickup = event.type === "delivery";
-      drawPasserbyHead(ctx, x, h * 0.91, Number(event.seed) || 0.5, isNight, weather, elapsed >= 1.25 && !deliveryPickup, deliveryPickup);
-    });
-    ctx.restore();
-  };
-  window.getCafePasserbyEvents = () => {
-    if (!Array.isArray(state.passersby)) state.passersby = [];
-    const now = Date.now();
-    state.passersby = state.passersby.filter(event => now - Number(event.startedAt) < 5200);
-    return state.passersby;
-  };
 function addFreshnessStock(ingredientId, units) {
   if (!state.freshness || typeof state.freshness !== "object") state.freshness = {};
   const amount = Math.max(0, Math.round((Number(units) || 0) * 10) / 10);
@@ -8693,11 +8619,9 @@ function calculateDeliverySettlement(items) {
   return { gross, fee, net: gross - fee };
 }
 
-function settleDeliveryOrder(order, { manual = false } = {}) {
-  ensureV107State();
-  if (!order) return false;
-  order = state.deliveryOrders.find(item => item.id === order.id);
-  if (!order || (order.status !== "waiting" && !(manual && order.status === "packed")) || !hasDeliveryIngredients(order)) return false;
+function reserveDeliveryIngredients(order) {
+  if (order.ingredientsReserved) return true;
+  if (!hasDeliveryIngredients(order)) return false;
   const requirements = getDeliveryRequirements(order);
   Object.entries(requirements).forEach(([id, units]) => {
     state.ingredientStock[id] = Math.max(0, Math.round(((Number(state.ingredientStock[id]) || 0) - units) * 10) / 10);
@@ -8707,6 +8631,28 @@ function settleDeliveryOrder(order, { manual = false } = {}) {
       for (let i = 0; i < units; i++) window.consumeFreshnessIngredients([id]);
     });
   }
+  order.ingredientsReserved = true;
+  return true;
+}
+
+function settleDeliveryOrder(order, { manual = false } = {}) {
+  ensureV107State();
+  if (!order) return false;
+  order = state.deliveryOrders.find(item => item.id === order.id);
+  if (!order || (order.status !== "waiting" && !(manual && order.status === "packed"))
+    || (!order.ingredientsReserved && !hasDeliveryIngredients(order))) return false;
+  const requirements = getDeliveryRequirements(order);
+  if (!order.ingredientsReserved) {
+    Object.entries(requirements).forEach(([id, units]) => {
+      state.ingredientStock[id] = Math.max(0, Math.round(((Number(state.ingredientStock[id]) || 0) - units) * 10) / 10);
+    });
+    if (typeof window.consumeFreshnessIngredients === "function") {
+      Object.entries(requirements).forEach(([id, units]) => {
+        for (let i = 0; i < units; i++) window.consumeFreshnessIngredients([id]);
+      });
+    }
+  }
+  order.ingredientsReserved = false;
   const { gross, fee, net } = calculateDeliverySettlement(order.items);
   const tip = 0;
   state.cash = (Number(state.cash) || 0) + net;
@@ -8724,7 +8670,7 @@ function settleDeliveryOrder(order, { manual = false } = {}) {
   order.gross = gross;
   order.fee = fee;
   order.tip = tip;
-  state.deliveryOrders = state.deliveryOrders.filter(item => item.id !== order.id && item.status === "waiting");
+  state.deliveryOrders = state.deliveryOrders.filter(item => item.id !== order.id && (item.status === "waiting" || item.status === "packed"));
   if (manual) {
     deliveryCompletionBanner = `✅ 라이더 배차 및 포장 완료! (+순수익 ${net.toLocaleString()}원 정산)`;
     playDeliveryConfirmationChime();
@@ -8732,12 +8678,16 @@ function settleDeliveryOrder(order, { manual = false } = {}) {
   } else if (!window.isOfflineSettlement) {
     showToast(`🛵 배달 완료 · 수수료 15% 제외 ${net.toLocaleString()}원 입금`, "sky");
   }
-  if (typeof window.notifyDeliveryPickup === "function") window.notifyDeliveryPickup({ packageCount: 1 });
+  if (!manual && typeof window.notifyDeliveryPickup === "function") window.notifyDeliveryPickup({ packageCount: 1 });
   if (typeof updateHUD === "function") updateHUD();
   updateDeliveryBadge();
   if (!window.isOfflineSettlement && state.playerId && typeof saveCloudProgress === "function") saveCloudProgress(false);
   return true;
 }
+window.completeCafeRoomDeliveryPickup = orderId => {
+  const order = state.deliveryOrders.find(item => item.id === orderId && item.status === "packed");
+  return settleDeliveryOrder(order, { manual: true });
+};
 
 function renderDeliveryOrders() {
   ensureV107State();
@@ -8845,16 +8795,24 @@ window.packDeliveryOrder = id => {
     showToast("주문서의 메뉴 버튼을 필요한 수량만큼 담아 주세요.", "rose");
     return;
   }
+  if (typeof window.spawnCafeRoomRider !== "function") {
+    showToast("배달 라이더를 호출할 수 없습니다. 잠시 후 다시 시도해 주세요.", "rose");
+    return;
+  }
+  if (!reserveDeliveryIngredients(order)) {
+    showToast("주문 재료가 부족해 포장할 수 없습니다.", "rose");
+    renderDeliveryOrders();
+    return;
+  }
   order.status = "packed";
   order.packedAt = Date.now();
-  if (settleDeliveryOrder(order, { manual: true })) {
-    deliveryTray = {};
-    renderDeliveryOrders();
-  } else {
-    const pendingOrder = state.deliveryOrders.find(item => item.id === id);
-    if (pendingOrder && pendingOrder.status === "packed") pendingOrder.status = "waiting";
-    renderDeliveryOrders();
-  }
+  window.spawnCafeRoomRider(order.id);
+  deliveryTray = {};
+  selectedDeliveryOrderId = null;
+  ensureDeliveryModal().classList.add("hidden");
+  if (typeof window.changeCafeRoomTo === "function") window.changeCafeRoomTo("left");
+  showToast("🛵 배달 라이더가 픽업하러 오고 있습니다.", "sky");
+  updateDeliveryBadge();
 };
 window.openDeliveryApp = () => window.openDeliveryPanel();
 
@@ -8936,7 +8894,7 @@ function tickDeliverySystem() {
       if (order.staffProcess >= packSpeed) settleDeliveryOrder(order, { manual: false });
     }
   });
-  state.deliveryOrders = state.deliveryOrders.filter(order => order.status === "waiting").slice(0, 12);
+  state.deliveryOrders = state.deliveryOrders.filter(order => order.status === "waiting" || order.status === "packed").slice(0, 12);
   if (state.activeRoomEvent) {
     state.activeRoomEvent.remaining = Math.max(0, Number(state.activeRoomEvent.remaining) - 1);
     if (state.activeRoomEvent.remaining <= 0) completeCafeRoomEvent();
@@ -9298,7 +9256,11 @@ function drawCafeRoomOverlay(ctx, width, height, sec) {
   if (state.activeRoom === "center") return false;
   ctx.clearRect(0, 0, width, height);
   if (typeof window.drawCafeRoomPixelScene === "function") {
-    window.drawCafeRoomPixelScene(ctx, state, width, height, sec, ROOM_DECOR_CATALOG);
+    try {
+      window.drawCafeRoomPixelScene(ctx, state, width, height, sec, ROOM_DECOR_CATALOG);
+    } catch (error) {
+      console.error(error);
+    }
   }
   if (state.activeRoom === "left") {
     roomWorkstationBoxes = [
@@ -9319,16 +9281,31 @@ window.queueCafeRoomPickupBags = (count = 1) => {
   const capacity = (state.roomDecor?.left || []).includes("room_left_packing_table") ? 4 : 3;
   roomPickupBags = Math.min(capacity, roomPickupBags + Math.max(0, Math.floor(Number(count) || 0)));
 };
-window.getCafeRoomPickupBagCount = () => roomPickupBags;
+window.getCafeRoomPickupBags = () => {
+  const packedOrders = Array.isArray(state.deliveryOrders)
+    ? state.deliveryOrders.filter(order => order.status === "packed").map(order => ({
+      orderId: order.id,
+      label: String(order.id || "").slice(-4)
+    }))
+    : [];
+  const queuedBags = Array.from({ length: roomPickupBags }, (_, index) => ({
+    orderId: `queued-${index + 1}`,
+    label: "배달"
+  }));
+  return [...packedOrders, ...queuedBags];
+};
+window.getCafeRoomPickupBagCount = () => window.getCafeRoomPickupBags().length;
 window.takeCafeRoomPickupBag = () => {
   if (roomPickupBags <= 0) return false;
   roomPickupBags--;
   return true;
 };
-window.spawnCafeRoomRider = () => {
+window.spawnCafeRoomRider = (orderId = null) => {
+  if (orderId && roomTravelers.some(traveler => traveler.orderId === orderId)) return;
   const queuedRiders = roomTravelers.filter(traveler => performance.now() / 1000 - traveler.startedAt < 7.2).length;
   roomTravelers.push({
     kind: "rider",
+    orderId,
     startedAt: performance.now() / 1000 + queuedRiders * 7.2,
     pickupDone: false,
     hasPickupBag: false
@@ -9395,21 +9372,15 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 
-// Shared, time-based street actors used by every cafe window.
-const CAFE_STREET_PEDESTRIAN_PALETTE = [
-  { coat: "#c96345", hair: "#33251f", skin: "#e9b995", hairStyle: "short" },
-  { coat: "#3d806d", hair: "#241d1c", skin: "#d9a681", hairStyle: "long" },
-  { coat: "#6579a6", hair: "#493126", skin: "#f0c5a0", hairStyle: "short" },
-  { coat: "#c18a48", hair: "#302522", skin: "#dfad87", hairStyle: "long" }
-];
+// Shared, time-based street actors for the main-hall window.
 
 window.getCafeStreetTrafficActors = seconds => {
   const sec = Number.isFinite(Number(seconds)) ? Number(seconds) : 0;
-  const pedestrians = CAFE_STREET_PEDESTRIAN_PALETTE.slice(0, 3).map((appearance, index) => {
+  const pedestrians = [0, 1, 2].map(index => {
     const direction = index % 2 === 0 ? 1 : -1;
     const progress = ((sec * (0.055 + index * 0.009) + index * 0.39) % 1.3 + 1.3) % 1.3;
     return {
-      ...appearance,
+      spriteKey: `cust_${index}`,
       direction,
       x: direction > 0 ? progress - 0.15 : 1.15 - progress,
       scale: 0.92 + index * 0.08

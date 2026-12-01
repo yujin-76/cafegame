@@ -180,7 +180,11 @@ function drawCafeRoomOverlay(ctx, width, height, sec) {
   if (state.activeRoom === "center") return false;
   ctx.clearRect(0, 0, width, height);
   if (typeof window.drawCafeRoomPixelScene === "function") {
-    window.drawCafeRoomPixelScene(ctx, state, width, height, sec, ROOM_DECOR_CATALOG);
+    try {
+      window.drawCafeRoomPixelScene(ctx, state, width, height, sec, ROOM_DECOR_CATALOG);
+    } catch (error) {
+      console.error(error);
+    }
   }
   if (state.activeRoom === "left") {
     roomWorkstationBoxes = [
@@ -201,16 +205,31 @@ window.queueCafeRoomPickupBags = (count = 1) => {
   const capacity = (state.roomDecor?.left || []).includes("room_left_packing_table") ? 4 : 3;
   roomPickupBags = Math.min(capacity, roomPickupBags + Math.max(0, Math.floor(Number(count) || 0)));
 };
-window.getCafeRoomPickupBagCount = () => roomPickupBags;
+window.getCafeRoomPickupBags = () => {
+  const packedOrders = Array.isArray(state.deliveryOrders)
+    ? state.deliveryOrders.filter(order => order.status === "packed").map(order => ({
+      orderId: order.id,
+      label: String(order.id || "").slice(-4)
+    }))
+    : [];
+  const queuedBags = Array.from({ length: roomPickupBags }, (_, index) => ({
+    orderId: `queued-${index + 1}`,
+    label: "배달"
+  }));
+  return [...packedOrders, ...queuedBags];
+};
+window.getCafeRoomPickupBagCount = () => window.getCafeRoomPickupBags().length;
 window.takeCafeRoomPickupBag = () => {
   if (roomPickupBags <= 0) return false;
   roomPickupBags--;
   return true;
 };
-window.spawnCafeRoomRider = () => {
+window.spawnCafeRoomRider = (orderId = null) => {
+  if (orderId && roomTravelers.some(traveler => traveler.orderId === orderId)) return;
   const queuedRiders = roomTravelers.filter(traveler => performance.now() / 1000 - traveler.startedAt < 7.2).length;
   roomTravelers.push({
     kind: "rider",
+    orderId,
     startedAt: performance.now() / 1000 + queuedRiders * 7.2,
     pickupDone: false,
     hasPickupBag: false

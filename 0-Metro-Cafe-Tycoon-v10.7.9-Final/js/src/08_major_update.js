@@ -92,9 +92,9 @@ function ensureV105State() {
       id: `msg_v105_notice_${Date.now()}`,
       category: "notice",
       unread: true,
-      sender: "v10.7.10-fix1 로그인·저장·배달 안정화 안내",
+      sender: "v10.7.11-fix2 시각·배달 연출 안정화 안내",
       time: `${state.day || 1}일차`,
-      text: "로그인 직후 매장 진입, 안전한 세이브, 배달 포장 중복 및 정산 금액을 안정화했습니다."
+      text: "배달 픽업 라이더 연출, 창밖 스프라이트·날씨, 좌석 정렬과 현관 동선을 안정화했습니다."
     });
   }
 }
@@ -822,8 +822,8 @@ window.buyMarketingCampaign = (id) => {
   saveCloudProgress(false);
 };
 
-// ==================== v10.7.10-fix1 로그인·저장·배달 안정화 패치노트 ====================
-const PATCH_NOTES_VERSION = "10.7.10-fix1";
+// ==================== v10.7.11-fix2 시각·배달 연출 안정화 패치노트 ====================
+const PATCH_NOTES_VERSION = "10.7.11-fix2";
 let patchNotesAutoShown = false;
 
 function readSeenPatchVersion() {

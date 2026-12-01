@@ -178,11 +178,9 @@ function calculateDeliverySettlement(items) {
   return { gross, fee, net: gross - fee };
 }
 
-function settleDeliveryOrder(order, { manual = false } = {}) {
-  ensureV107State();
-  if (!order) return false;
-  order = state.deliveryOrders.find(item => item.id === order.id);
-  if (!order || (order.status !== "waiting" && !(manual && order.status === "packed")) || !hasDeliveryIngredients(order)) return false;
+function reserveDeliveryIngredients(order) {
+  if (order.ingredientsReserved) return true;
+  if (!hasDeliveryIngredients(order)) return false;
   const requirements = getDeliveryRequirements(order);
   Object.entries(requirements).forEach(([id, units]) => {
     state.ingredientStock[id] = Math.max(0, Math.round(((Number(state.ingredientStock[id]) || 0) - units) * 10) / 10);
@@ -192,6 +190,28 @@ function settleDeliveryOrder(order, { manual = false } = {}) {
       for (let i = 0; i < units; i++) window.consumeFreshnessIngredients([id]);
     });
   }
+  order.ingredientsReserved = true;
+  return true;
+}
+
+function settleDeliveryOrder(order, { manual = false } = {}) {
+  ensureV107State();
+  if (!order) return false;
+  order = state.deliveryOrders.find(item => item.id === order.id);
+  if (!order || (order.status !== "waiting" && !(manual && order.status === "packed"))
+    || (!order.ingredientsReserved && !hasDeliveryIngredients(order))) return false;
+  const requirements = getDeliveryRequirements(order);
+  if (!order.ingredientsReserved) {
+    Object.entries(requirements).forEach(([id, units]) => {
+      state.ingredientStock[id] = Math.max(0, Math.round(((Number(state.ingredientStock[id]) || 0) - units) * 10) / 10);
+    });
+    if (typeof window.consumeFreshnessIngredients === "function") {
+      Object.entries(requirements).forEach(([id, units]) => {
+        for (let i = 0; i < units; i++) window.consumeFreshnessIngredients([id]);
+      });
+    }
+  }
+  order.ingredientsReserved = false;
   const { gross, fee, net } = calculateDeliverySettlement(order.items);
   const tip = 0;
   state.cash = (Number(state.cash) || 0) + net;
@@ -209,7 +229,7 @@ function settleDeliveryOrder(order, { manual = false } = {}) {
   order.gross = gross;
   order.fee = fee;
   order.tip = tip;
-  state.deliveryOrders = state.deliveryOrders.filter(item => item.id !== order.id && item.status === "waiting");
+  state.deliveryOrders = state.deliveryOrders.filter(item => item.id !== order.id && (item.status === "waiting" || item.status === "packed"));
   if (manual) {
     deliveryCompletionBanner = `✅ 라이더 배차 및 포장 완료! (+순수익 ${net.toLocaleString()}원 정산)`;
     playDeliveryConfirmationChime();
@@ -217,12 +237,16 @@ function settleDeliveryOrder(order, { manual = false } = {}) {
   } else if (!window.isOfflineSettlement) {
     showToast(`🛵 배달 완료 · 수수료 15% 제외 ${net.toLocaleString()}원 입금`, "sky");
   }
-  if (typeof window.notifyDeliveryPickup === "function") window.notifyDeliveryPickup({ packageCount: 1 });
+  if (!manual && typeof window.notifyDeliveryPickup === "function") window.notifyDeliveryPickup({ packageCount: 1 });
   if (typeof updateHUD === "function") updateHUD();
   updateDeliveryBadge();
   if (!window.isOfflineSettlement && state.playerId && typeof saveCloudProgress === "function") saveCloudProgress(false);
   return true;
 }
+window.completeCafeRoomDeliveryPickup = orderId => {
+  const order = state.deliveryOrders.find(item => item.id === orderId && item.status === "packed");
+  return settleDeliveryOrder(order, { manual: true });
+};
 
 function renderDeliveryOrders() {
   ensureV107State();
@@ -330,16 +354,24 @@ window.packDeliveryOrder = id => {
     showToast("주문서의 메뉴 버튼을 필요한 수량만큼 담아 주세요.", "rose");
     return;
   }
+  if (typeof window.spawnCafeRoomRider !== "function") {
+    showToast("배달 라이더를 호출할 수 없습니다. 잠시 후 다시 시도해 주세요.", "rose");
+    return;
+  }
+  if (!reserveDeliveryIngredients(order)) {
+    showToast("주문 재료가 부족해 포장할 수 없습니다.", "rose");
+    renderDeliveryOrders();
+    return;
+  }
   order.status = "packed";
   order.packedAt = Date.now();
-  if (settleDeliveryOrder(order, { manual: true })) {
-    deliveryTray = {};
-    renderDeliveryOrders();
-  } else {
-    const pendingOrder = state.deliveryOrders.find(item => item.id === id);
-    if (pendingOrder && pendingOrder.status === "packed") pendingOrder.status = "waiting";
-    renderDeliveryOrders();
-  }
+  window.spawnCafeRoomRider(order.id);
+  deliveryTray = {};
+  selectedDeliveryOrderId = null;
+  ensureDeliveryModal().classList.add("hidden");
+  if (typeof window.changeCafeRoomTo === "function") window.changeCafeRoomTo("left");
+  showToast("🛵 배달 라이더가 픽업하러 오고 있습니다.", "sky");
+  updateDeliveryBadge();
 };
 window.openDeliveryApp = () => window.openDeliveryPanel();
 
@@ -421,7 +453,7 @@ function tickDeliverySystem() {
       if (order.staffProcess >= packSpeed) settleDeliveryOrder(order, { manual: false });
     }
   });
-  state.deliveryOrders = state.deliveryOrders.filter(order => order.status === "waiting").slice(0, 12);
+  state.deliveryOrders = state.deliveryOrders.filter(order => order.status === "waiting" || order.status === "packed").slice(0, 12);
   if (state.activeRoomEvent) {
     state.activeRoomEvent.remaining = Math.max(0, Number(state.activeRoomEvent.remaining) - 1);
     if (state.activeRoomEvent.remaining <= 0) completeCafeRoomEvent();
