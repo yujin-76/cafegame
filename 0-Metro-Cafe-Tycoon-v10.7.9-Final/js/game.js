@@ -1,5 +1,5 @@
 // 초기화 · Firebase 연결 · 게임 데이터와 상태
-import { createCafeRenderer, drawRoomDecor } from "./graphics.js?v=10.7.12";
+import { createCafeRenderer, drawRoomDecor } from "./graphics.js?v=10.7.13";
     import { createEconomySystem, MAX_CAFE_MENUS } from "./economy.js";
     import { FURNITURE_CATALOG, ROOM_DECOR_CATALOG, ROOM_WALLPAPER_PRESETS, ROOM_FLOOR_PRESETS, getFurnitureById, getFurnitureSeatAnchors } from "./furniture.js";
     import { INGREDIENT_CATALOG, INGREDIENT_CATEGORIES, getIngredientById, evaluateCustomRecipe, evaluateCustomDessertRecipe } from "./ingredients.js";
@@ -101,7 +101,7 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js?v=10.7.12";
     //  - 상권 매출배율(mult)이 높을수록(강남·성수 등) 각 구간의 상단 배수를 적용합니다.
     //  - 신규 가입 초기 개업 보증금은 시작 자본(800만 원)에 맞춰 기존 값(openingDeposit)을 유지합니다.
     //  - 지점·건물의 16일 정산 수익은 기존 월세(legacyRent) 기준을 유지해 수익 인플레이션 없이 "지출"만 키웁니다.
-    const GAME_VERSION = "10.7.12";
+    const GAME_VERSION = "10.7.13";
     (function applyRealEstateRepriceV105() {
       const mults = METRO_LOCATIONS.map(l => l.mult);
       const lo = Math.min(...mults);
@@ -1072,6 +1072,7 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js?v=10.7.12";
     };
 
     function updateCustomers(rawDt) {
+      if (typeof window.tickCafeRoomRiders === "function") window.tickCafeRoomRiders();
       const dt = rawDt * (typeof gameSpeed === "number" ? gameSpeed : 1);
       for (let i = activeCustomers.length - 1; i >= 0; i--) {
         const c = activeCustomers[i];
@@ -5960,7 +5961,7 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js?v=10.7.12";
         setCloudStatus("클라우드 저장을 불러왔습니다.", "synced");
         showToast(`☁️ '${state.cafeName}' 매장 데이터를 성공적으로 불러왔습니다!`, "sky");
         if (typeof window.consumeV105MigrationNotice === "function" && window.consumeV105MigrationNotice()) {
-          showToast("📢 v10.7.12 배달 동선·현관·창밖 비율 조정이 적용됩니다.", "amber");
+          showToast("📢 v10.7.13 배달 픽업 동기화 개선이 적용됩니다.", "amber");
         }
       } catch (e) {
         console.error(e);
@@ -6580,9 +6581,9 @@ function ensureV105State() {
       id: `msg_v105_notice_${Date.now()}`,
       category: "notice",
       unread: true,
-      sender: "v10.7.12 배달 동선·현관·창밖 비율 조정 안내",
+      sender: "v10.7.13 배달 픽업 동기화 안내",
       time: `${state.day || 1}일차`,
-      text: "라이더는 현관에서만 이동·수령하고, 픽업 카운터·봉투·직원 위치와 창밖 오토바이 크기를 조정했습니다."
+      text: "포장 주문마다 라이더 스폰·수령·정산을 동기화하고, 카운터 봉투를 대기 주문과 1:1로 맞췄습니다."
     });
   }
 }
@@ -7310,8 +7311,8 @@ window.buyMarketingCampaign = (id) => {
   saveCloudProgress(false);
 };
 
-// ==================== v10.7.12 배달·현관·창밖 시각 안정화 패치노트 ====================
-const PATCH_NOTES_VERSION = "10.7.12";
+// ==================== v10.7.13 배달 픽업 동기화 패치노트 ====================
+const PATCH_NOTES_VERSION = "10.7.13";
 let patchNotesAutoShown = false;
 
 function readSeenPatchVersion() {
@@ -7363,7 +7364,7 @@ window.syncPatchNotesBadge = () => {
 
 
 // v10.6 part 1: operating costs, stock holding, offline settlement and ingredient freshness.
-const CLIENT_VERSION = "10.7.12";
+const CLIENT_VERSION = "10.7.13";
 const FRESH_INGREDIENT_LIFE = {
   milk: 5,
   oat_milk: 6,
@@ -8069,12 +8070,10 @@ const HANDS_ON_TUTORIAL_MISSIONS = [
     state.passersby = state.passersby.slice(-8);
   }
   window.notifyTakeoutOrder = notifyTakeoutOrder;
-  window.notifyDeliveryPickup = ({ packageCount = 1 } = {}) => {
+  window.notifyDeliveryPickup = () => {
     if (!Array.isArray(state.passersby)) state.passersby = [];
     state.passersby.push({ startedAt: Date.now(), seed: Math.random(), type: "delivery" });
     state.passersby = state.passersby.slice(-8);
-    if (typeof window.queueCafeRoomPickupBags === "function") window.queueCafeRoomPickupBags(packageCount);
-    if (typeof window.spawnCafeRoomRider === "function") window.spawnCafeRoomRider();
   };
 
   function openSnsPriceAdjustModal(menuId) {
@@ -8552,6 +8551,13 @@ function currentDeliveryOrders() {
   return state.deliveryOrders.filter(order => order.status === "waiting");
 }
 
+function getPackedDeliveryOrders() {
+  return Array.isArray(state.deliveryOrders)
+    ? state.deliveryOrders.filter(order => order && order.status === "packed")
+    : [];
+}
+window.getPackedDeliveryOrders = getPackedDeliveryOrders;
+
 function selectDeliveryMenuSet(allowRestock = false) {
   const available = (state.menus || []).filter(menu => menu && menu.unlocked && (allowRestock || economy.canMakeMenu(menu)));
   if (!available.length) return [];
@@ -8817,7 +8823,7 @@ window.packDeliveryOrder = id => {
 window.openDeliveryApp = () => window.openDeliveryPanel();
 
 function updateDeliveryBadge() {
-  const count = currentDeliveryOrders().length;
+  const count = getPackedDeliveryOrders().length;
   const label = document.getElementById("deliveryOrderCount");
   if (label) label.textContent = `🛵 배달주문 (${count}건)`;
   const phoneCount = document.getElementById("phoneDeliveryCount");
@@ -9084,7 +9090,6 @@ const CAFE_ROOM_LABELS = {
 let roomTouchStartX = null;
 let roomWorkstationBoxes = [];
 let roomTravelers = [];
-let roomPickupBags = 0;
 
 function ensureCafeRoomState() {
   if (typeof window.ensureV107State === "function") window.ensureV107State();
@@ -9277,32 +9282,21 @@ function drawCafeRoomOverlay(ctx, width, height, sec) {
 }
 window.drawCafeRoomOverlay = drawCafeRoomOverlay;
 
-window.queueCafeRoomPickupBags = (count = 1) => {
-  const capacity = (state.roomDecor?.left || []).includes("room_left_packing_table") ? 4 : 3;
-  roomPickupBags = Math.min(capacity, roomPickupBags + Math.max(0, Math.floor(Number(count) || 0)));
-};
 window.getCafeRoomPickupBags = () => {
-  const packedOrders = Array.isArray(state.deliveryOrders)
-    ? state.deliveryOrders.filter(order => order.status === "packed").map(order => ({
-      orderId: order.id,
-      label: String(order.id || "").slice(-4)
-    }))
-    : [];
-  const queuedBags = Array.from({ length: roomPickupBags }, (_, index) => ({
-    orderId: `queued-${index + 1}`,
-    label: "배달"
+  const packedOrders = typeof window.getPackedDeliveryOrders === "function"
+    ? window.getPackedDeliveryOrders()
+    : Array.isArray(state.deliveryOrders)
+      ? state.deliveryOrders.filter(order => order && order.status === "packed")
+      : [];
+  return packedOrders.map(order => ({
+    orderId: order.id,
+    label: String(order.id || "").slice(-4) || "배달"
   }));
-  return [...packedOrders, ...queuedBags];
 };
 window.getCafeRoomPickupBagCount = () => window.getCafeRoomPickupBags().length;
-window.takeCafeRoomPickupBag = () => {
-  if (roomPickupBags <= 0) return false;
-  roomPickupBags--;
-  return true;
-};
 window.spawnCafeRoomRider = (orderId = null) => {
-  if (state.activeRoom !== "left") return false;
-  if (orderId && roomTravelers.some(traveler => traveler.orderId === orderId)) return;
+  if (!orderId) return false;
+  if (roomTravelers.some(traveler => traveler.orderId === orderId)) return false;
   const queuedRiders = roomTravelers.filter(traveler => performance.now() / 1000 - traveler.startedAt < 7.2).length;
   roomTravelers.push({
     kind: "rider",
@@ -9314,6 +9308,37 @@ window.spawnCafeRoomRider = (orderId = null) => {
   return true;
 };
 window.getCafeRoomRiders = () => roomTravelers;
+window.tickCafeRoomRiders = () => {
+  const now = performance.now() / 1000;
+  const packedOrders = typeof window.getPackedDeliveryOrders === "function"
+    ? window.getPackedDeliveryOrders()
+    : (Array.isArray(state.deliveryOrders) ? state.deliveryOrders.filter(order => order && order.status === "packed") : []);
+  packedOrders.forEach(order => {
+    if (!roomTravelers.some(rider => rider.orderId === order.id)) {
+      window.spawnCafeRoomRider(order.id);
+      if (typeof window.updateDeliveryBadge === "function") window.updateDeliveryBadge();
+    }
+  });
+  for (let index = roomTravelers.length - 1; index >= 0; index--) {
+    const rider = roomTravelers[index];
+    const elapsed = now - rider.startedAt;
+    const orderIsPacked = packedOrders.some(order => order.id === rider.orderId);
+    if (!orderIsPacked && !rider.pickupDone) {
+      roomTravelers.splice(index, 1);
+      continue;
+    }
+    if (rider.orderId && elapsed >= 4.2 && !rider.pickupAttempted) {
+      rider.pickupAttempted = true;
+      try {
+        rider.pickupDone = Boolean(window.completeCafeRoomDeliveryPickup?.(rider.orderId));
+        rider.hasPickupBag = rider.pickupDone;
+      } catch (error) {
+        console.error(error);
+      }
+    }
+    if (elapsed > 7.2) roomTravelers.splice(index, 1);
+  }
+};
 window.beginCafeRoomEventJourney = () => {
   if (typeof window.spawnCafeRoomEventCustomers === "function") window.spawnCafeRoomEventCustomers();
 };

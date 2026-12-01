@@ -241,6 +241,7 @@
     };
 
     function updateCustomers(rawDt) {
+      if (typeof window.tickCafeRoomRiders === "function") window.tickCafeRoomRiders();
       const dt = rawDt * (typeof gameSpeed === "number" ? gameSpeed : 1);
       for (let i = activeCustomers.length - 1; i >= 0; i--) {
         const c = activeCustomers[i];

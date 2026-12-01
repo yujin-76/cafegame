@@ -1,6 +1,6 @@
 // Cafe scene rendering only. Game state is supplied by game.js through getters.
 import { getFurnitureById, getFurnitureSeatAnchors, ROOM_WALLPAPER_PRESETS, ROOM_FLOOR_PRESETS } from "./furniture.js";
-import { drawLocationWindowScenery, drawWindowWeather, getCafeWindowStreetLayers } from "./scenery.js?v=10.7.12";
+import { drawLocationWindowScenery, drawWindowWeather, getCafeWindowStreetLayers } from "./scenery.js?v=10.7.13";
 
 export function drawRoomDecor(ctx, state, width, height, catalog, onlyId = null) {
   const active = state && state.activeRoom;
@@ -2602,34 +2602,6 @@ export function createCafeRenderer({ canvas, getState, getScenicMode, getCustome
     }
   }
 
-  function updateCafeRoomRiders(sec, state) {
-    if (state.activeRoom !== "left") return;
-    const riders = typeof window.getCafeRoomRiders === "function" ? window.getCafeRoomRiders() : [];
-    const packedOrders = Array.isArray(state.deliveryOrders)
-      ? state.deliveryOrders.filter(order => order.status === "packed")
-      : [];
-    packedOrders.forEach(order => {
-      if (!riders.some(rider => rider.orderId === order.id)) {
-        window.spawnCafeRoomRider?.(order.id);
-      }
-    });
-    for (let index = riders.length - 1; index >= 0; index--) {
-      const rider = riders[index];
-      const elapsed = sec - rider.startedAt;
-      if (elapsed >= 4.4 && !rider.pickupDone) {
-        try {
-          rider.hasPickupBag = rider.orderId
-            ? Boolean(window.completeCafeRoomDeliveryPickup?.(rider.orderId))
-            : Boolean(window.takeCafeRoomPickupBag?.());
-          rider.pickupDone = true;
-        } catch (error) {
-          console.error(error);
-        }
-      }
-      if (elapsed > 7.2) riders.splice(index, 1);
-    }
-  }
-
   function drawCafeRoomPixelScene(sceneCtx, state, w, h, sec, decorCatalog = []) {
     const room = state.activeRoom;
     const wallBottom = h * 0.61;
@@ -3006,15 +2978,15 @@ export function createCafeRenderer({ canvas, getState, getScenicMode, getCustome
         x = 0.105 + 0.245 * (elapsed / 1.7);
       } else if (elapsed < 3.2) {
         x = 0.35;
-      } else if (elapsed < 4.4) {
+      } else if (elapsed < 4.2) {
         x = 0.35;
       } else {
-        x = Math.max(0.105, 0.35 - 0.245 * Math.min(1, (elapsed - 4.4) / 1.8));
+        x = Math.max(0.105, 0.35 - 0.245 * Math.min(1, (elapsed - 4.2) / 1.8));
       }
       const y = h * 0.78;
       addDepthItem(y, () => {
         drawCafeCharacterSafely(sceneCtx, x * w, y, { ...rider, kind: "rider", yRatio: 0.78, state: "entering" }, sec, { helmet: true, package: rider.hasPickupBag });
-        if (elapsed >= 3.2 && elapsed < 4.4) drawRoomSpeechBubble(sceneCtx, x * w, y - 73, "배달 픽업합니다!");
+        if (elapsed >= 3.2 && elapsed < 4.2) drawRoomSpeechBubble(sceneCtx, x * w, y - 73, "배달 픽업합니다!");
       });
     });
     depthItems.sort((a, b) => a.footY - b.footY).forEach(item => {
@@ -3115,7 +3087,6 @@ export function createCafeRenderer({ canvas, getState, getScenicMode, getCustome
     const w = canvas.width = window.innerWidth;
     const h = canvas.height = window.innerHeight;
     const sec = timestamp * 0.001;
-    updateCafeRoomRiders(sec, state);
     if (state.activeRoom && state.activeRoom !== "center" && typeof window.drawCafeRoomOverlay === "function") {
       ctx.clearRect(0, 0, w, h);
       try {

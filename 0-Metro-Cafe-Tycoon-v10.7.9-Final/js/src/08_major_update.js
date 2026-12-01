@@ -92,9 +92,9 @@ function ensureV105State() {
       id: `msg_v105_notice_${Date.now()}`,
       category: "notice",
       unread: true,
-      sender: "v10.7.12 배달 동선·현관·창밖 비율 조정 안내",
+      sender: "v10.7.13 배달 픽업 동기화 안내",
       time: `${state.day || 1}일차`,
-      text: "라이더는 현관에서만 이동·수령하고, 픽업 카운터·봉투·직원 위치와 창밖 오토바이 크기를 조정했습니다."
+      text: "포장 주문마다 라이더 스폰·수령·정산을 동기화하고, 카운터 봉투를 대기 주문과 1:1로 맞췄습니다."
     });
   }
 }
@@ -822,8 +822,8 @@ window.buyMarketingCampaign = (id) => {
   saveCloudProgress(false);
 };
 
-// ==================== v10.7.12 배달·현관·창밖 시각 안정화 패치노트 ====================
-const PATCH_NOTES_VERSION = "10.7.12";
+// ==================== v10.7.13 배달 픽업 동기화 패치노트 ====================
+const PATCH_NOTES_VERSION = "10.7.13";
 let patchNotesAutoShown = false;
 
 function readSeenPatchVersion() {

@@ -111,6 +111,13 @@ function currentDeliveryOrders() {
   return state.deliveryOrders.filter(order => order.status === "waiting");
 }
 
+function getPackedDeliveryOrders() {
+  return Array.isArray(state.deliveryOrders)
+    ? state.deliveryOrders.filter(order => order && order.status === "packed")
+    : [];
+}
+window.getPackedDeliveryOrders = getPackedDeliveryOrders;
+
 function selectDeliveryMenuSet(allowRestock = false) {
   const available = (state.menus || []).filter(menu => menu && menu.unlocked && (allowRestock || economy.canMakeMenu(menu)));
   if (!available.length) return [];
@@ -376,7 +383,7 @@ window.packDeliveryOrder = id => {
 window.openDeliveryApp = () => window.openDeliveryPanel();
 
 function updateDeliveryBadge() {
-  const count = currentDeliveryOrders().length;
+  const count = getPackedDeliveryOrders().length;
   const label = document.getElementById("deliveryOrderCount");
   if (label) label.textContent = `🛵 배달주문 (${count}건)`;
   const phoneCount = document.getElementById("phoneDeliveryCount");

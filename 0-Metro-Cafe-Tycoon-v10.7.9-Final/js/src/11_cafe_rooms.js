@@ -8,7 +8,6 @@ const CAFE_ROOM_LABELS = {
 let roomTouchStartX = null;
 let roomWorkstationBoxes = [];
 let roomTravelers = [];
-let roomPickupBags = 0;
 
 function ensureCafeRoomState() {
   if (typeof window.ensureV107State === "function") window.ensureV107State();
@@ -201,32 +200,21 @@ function drawCafeRoomOverlay(ctx, width, height, sec) {
 }
 window.drawCafeRoomOverlay = drawCafeRoomOverlay;
 
-window.queueCafeRoomPickupBags = (count = 1) => {
-  const capacity = (state.roomDecor?.left || []).includes("room_left_packing_table") ? 4 : 3;
-  roomPickupBags = Math.min(capacity, roomPickupBags + Math.max(0, Math.floor(Number(count) || 0)));
-};
 window.getCafeRoomPickupBags = () => {
-  const packedOrders = Array.isArray(state.deliveryOrders)
-    ? state.deliveryOrders.filter(order => order.status === "packed").map(order => ({
-      orderId: order.id,
-      label: String(order.id || "").slice(-4)
-    }))
-    : [];
-  const queuedBags = Array.from({ length: roomPickupBags }, (_, index) => ({
-    orderId: `queued-${index + 1}`,
-    label: "배달"
+  const packedOrders = typeof window.getPackedDeliveryOrders === "function"
+    ? window.getPackedDeliveryOrders()
+    : Array.isArray(state.deliveryOrders)
+      ? state.deliveryOrders.filter(order => order && order.status === "packed")
+      : [];
+  return packedOrders.map(order => ({
+    orderId: order.id,
+    label: String(order.id || "").slice(-4) || "배달"
   }));
-  return [...packedOrders, ...queuedBags];
 };
 window.getCafeRoomPickupBagCount = () => window.getCafeRoomPickupBags().length;
-window.takeCafeRoomPickupBag = () => {
-  if (roomPickupBags <= 0) return false;
-  roomPickupBags--;
-  return true;
-};
 window.spawnCafeRoomRider = (orderId = null) => {
-  if (state.activeRoom !== "left") return false;
-  if (orderId && roomTravelers.some(traveler => traveler.orderId === orderId)) return;
+  if (!orderId) return false;
+  if (roomTravelers.some(traveler => traveler.orderId === orderId)) return false;
   const queuedRiders = roomTravelers.filter(traveler => performance.now() / 1000 - traveler.startedAt < 7.2).length;
   roomTravelers.push({
     kind: "rider",
@@ -238,6 +226,37 @@ window.spawnCafeRoomRider = (orderId = null) => {
   return true;
 };
 window.getCafeRoomRiders = () => roomTravelers;
+window.tickCafeRoomRiders = () => {
+  const now = performance.now() / 1000;
+  const packedOrders = typeof window.getPackedDeliveryOrders === "function"
+    ? window.getPackedDeliveryOrders()
+    : (Array.isArray(state.deliveryOrders) ? state.deliveryOrders.filter(order => order && order.status === "packed") : []);
+  packedOrders.forEach(order => {
+    if (!roomTravelers.some(rider => rider.orderId === order.id)) {
+      window.spawnCafeRoomRider(order.id);
+      if (typeof window.updateDeliveryBadge === "function") window.updateDeliveryBadge();
+    }
+  });
+  for (let index = roomTravelers.length - 1; index >= 0; index--) {
+    const rider = roomTravelers[index];
+    const elapsed = now - rider.startedAt;
+    const orderIsPacked = packedOrders.some(order => order.id === rider.orderId);
+    if (!orderIsPacked && !rider.pickupDone) {
+      roomTravelers.splice(index, 1);
+      continue;
+    }
+    if (rider.orderId && elapsed >= 4.2 && !rider.pickupAttempted) {
+      rider.pickupAttempted = true;
+      try {
+        rider.pickupDone = Boolean(window.completeCafeRoomDeliveryPickup?.(rider.orderId));
+        rider.hasPickupBag = rider.pickupDone;
+      } catch (error) {
+        console.error(error);
+      }
+    }
+    if (elapsed > 7.2) roomTravelers.splice(index, 1);
+  }
+};
 window.beginCafeRoomEventJourney = () => {
   if (typeof window.spawnCafeRoomEventCustomers === "function") window.spawnCafeRoomEventCustomers();
 };

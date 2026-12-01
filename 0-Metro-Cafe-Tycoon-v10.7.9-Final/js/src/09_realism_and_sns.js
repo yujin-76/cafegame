@@ -1,5 +1,5 @@
 // v10.6 part 1: operating costs, stock holding, offline settlement and ingredient freshness.
-const CLIENT_VERSION = "10.7.12";
+const CLIENT_VERSION = "10.7.13";
 const FRESH_INGREDIENT_LIFE = {
   milk: 5,
   oat_milk: 6,
@@ -705,12 +705,10 @@ const HANDS_ON_TUTORIAL_MISSIONS = [
     state.passersby = state.passersby.slice(-8);
   }
   window.notifyTakeoutOrder = notifyTakeoutOrder;
-  window.notifyDeliveryPickup = ({ packageCount = 1 } = {}) => {
+  window.notifyDeliveryPickup = () => {
     if (!Array.isArray(state.passersby)) state.passersby = [];
     state.passersby.push({ startedAt: Date.now(), seed: Math.random(), type: "delivery" });
     state.passersby = state.passersby.slice(-8);
-    if (typeof window.queueCafeRoomPickupBags === "function") window.queueCafeRoomPickupBags(packageCount);
-    if (typeof window.spawnCafeRoomRider === "function") window.spawnCafeRoomRider();
   };
 
   function openSnsPriceAdjustModal(menuId) {
