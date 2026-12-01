@@ -1,5 +1,5 @@
 // v10.6 part 1: operating costs, stock holding, offline settlement and ingredient freshness.
-const CLIENT_VERSION = "10.7.15";
+const CLIENT_VERSION = "10.7.16";
 const FRESH_INGREDIENT_LIFE = {
   milk: 5,
   oat_milk: 6,

@@ -1,6 +1,6 @@
 // Cafe scene rendering only. Game state is supplied by game.js through getters.
 import { getFurnitureById, getFurnitureSeatAnchors, ROOM_WALLPAPER_PRESETS, ROOM_FLOOR_PRESETS } from "./furniture.js";
-import { drawLocationWindowScenery, drawWindowWeather, getCafeWindowStreetLayers } from "./scenery.js?v=10.7.15";
+import { drawLocationWindowScenery, drawWindowWeather, getCafeWindowStreetLayers } from "./scenery.js?v=10.7.16";
 
 export function drawRoomDecor(ctx, state, width, height, catalog, onlyId = null) {
   const active = state && state.activeRoom;

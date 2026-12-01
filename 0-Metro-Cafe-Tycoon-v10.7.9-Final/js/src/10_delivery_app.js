@@ -4,8 +4,8 @@ const V107_STAFF = [
   { id: "warehouse", name: "창고 재고 관리 직원", role: "재료 10단위 미만 자동 발주 · 일반가 +12% · 배송비와 입고 대기", salary: 195000, icon: "📦", salesGuide: "권장 일 매출 60,000원 이상" }
 ];
 const DELIVERY_PLATFORM_FEE = 0.15;
-const DELIVERY_AUTO_ORDER_INTERVAL_MIN = 12;
-const DELIVERY_AUTO_ORDER_INTERVAL_MAX = 15;
+const DELIVERY_AUTO_ORDER_INTERVAL_MIN = 20;
+const DELIVERY_AUTO_ORDER_INTERVAL_MAX = 35;
 const DELIVERY_ORDER_DEADLINE = 36;
 let deliveryTickCounter = 0;
 let deliveryTray = {};
@@ -59,6 +59,27 @@ function ensureDeliveryModal() {
   return modal;
 }
 
+function scheduleNextDeliveryOrder() {
+  state.deliveryNextOrderIn = DELIVERY_AUTO_ORDER_INTERVAL_MIN
+    + Math.floor(Math.random() * (DELIVERY_AUTO_ORDER_INTERVAL_MAX - DELIVERY_AUTO_ORDER_INTERVAL_MIN + 1));
+}
+
+function cleanupDeliveryOrderQueue() {
+  const seenIds = new Set();
+  let waitingCount = 0;
+  state.deliveryOrders = state.deliveryOrders.filter(order => {
+    if (!order || typeof order !== "object" || typeof order.id !== "string" || !order.id
+      || !Array.isArray(order.items) || !["waiting", "packed"].includes(order.status)
+      || !order.items.length || seenIds.has(order.id)) return false;
+    if (order.status === "waiting") {
+      if (!(Number(order.remaining) > 0) || waitingCount >= 2) return false;
+      waitingCount++;
+    }
+    seenIds.add(order.id);
+    return true;
+  });
+}
+
 if (typeof STAFF_CATALOG !== "undefined") {
   V107_STAFF.forEach(staff => {
     if (!STAFF_CATALOG.some(current => current.id === staff.id)) STAFF_CATALOG.push(staff);
@@ -89,6 +110,7 @@ function ensureV107State() {
         menuId: String(item.menuId), name: String(item.name || "메뉴"), qty: Math.max(1, Math.floor(Number(item.qty) || 1))
       }))
     })).filter(order => ["waiting", "packed"].includes(order.status) && order.items.length);
+  cleanupDeliveryOrderQueue();
   state.deliveryStaffCount = Math.max(0, Math.floor(Number(state.deliveryStaffCount) || (state.employees && state.employees.delivery ? 1 : 0)));
   state.warehouseStaffCount = Math.max(0, Math.floor(Number(state.warehouseStaffCount) || (state.employees && state.employees.warehouse ? 1 : 0)));
   state.deliveryStats = state.deliveryStats && typeof state.deliveryStats === "object" ? state.deliveryStats : {};
@@ -138,7 +160,10 @@ function selectDeliveryMenuSet(allowRestock = false) {
 
 function createDeliveryOrder() {
   ensureV107State();
-  const menuSet = selectDeliveryMenuSet();
+  scheduleNextDeliveryOrder();
+  if (currentDeliveryOrders().length >= 2) return null;
+  let menuSet = selectDeliveryMenuSet();
+  if (!menuSet.length) menuSet = selectDeliveryMenuSet(true);
   if (!menuSet.length) return null;
   const order = {
     id: `DLV-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
@@ -151,8 +176,6 @@ function createDeliveryOrder() {
   state.deliveryOrders.unshift(order);
   state.deliveryOrders = state.deliveryOrders.slice(0, 12);
   state.deliveryStats.orders += 1;
-  state.deliveryNextOrderIn = DELIVERY_AUTO_ORDER_INTERVAL_MIN
-    + Math.floor(Math.random() * (DELIVERY_AUTO_ORDER_INTERVAL_MAX - DELIVERY_AUTO_ORDER_INTERVAL_MIN + 1));
   if (!window.isOfflineSettlement) showToast(`🛵 배팡이츠 신규 주문 ${order.items.length}종 도착!`, "amber");
   updateDeliveryBadge();
   return order;
@@ -305,6 +328,10 @@ window.openDeliveryPanel = () => {
 window.openDeliveryModal = window.openDeliveryPanel;
 window.createDeliveryTestOrder = () => {
   ensureV107State();
+  if (currentDeliveryOrders().length >= 2) {
+    showToast("배달 대기 주문은 최대 2건까지 받을 수 있습니다.", "amber");
+    return;
+  }
   const basic = (state.menus || []).find(menu => menu && menu.unlocked && ["americano", "espresso"].includes(menu.id));
   const fallback = basic || (state.menus || []).find(menu => menu && menu.unlocked);
   if (!fallback) {
@@ -434,18 +461,16 @@ function tickDeliverySystem() {
   deliveryTickCounter++;
   const minute = Number(state.minuteOfDay) || 0;
   const open = minute >= 480 && minute < 1440;
-  if (open) {
-    if (state.deliveryNextOrderIn === 0) {
-      state.deliveryNextOrderIn = DELIVERY_AUTO_ORDER_INTERVAL_MIN
-        + Math.floor(Math.random() * (DELIVERY_AUTO_ORDER_INTERVAL_MAX - DELIVERY_AUTO_ORDER_INTERVAL_MIN + 1));
+  if (open && state.deliveryBusinessOpen !== false) {
+    if (state.deliveryNextOrderIn <= 0) {
+      scheduleNextDeliveryOrder();
     } else {
       state.deliveryNextOrderIn = Math.max(0, state.deliveryNextOrderIn - 1);
       if (state.deliveryNextOrderIn === 0) {
-        if (currentDeliveryOrders().length < 8 && Math.random() < 0.6) {
+        if (currentDeliveryOrders().length < 2) {
           createDeliveryOrder();
         } else {
-          state.deliveryNextOrderIn = DELIVERY_AUTO_ORDER_INTERVAL_MIN
-            + Math.floor(Math.random() * (DELIVERY_AUTO_ORDER_INTERVAL_MAX - DELIVERY_AUTO_ORDER_INTERVAL_MIN + 1));
+          scheduleNextDeliveryOrder();
         }
       }
     }

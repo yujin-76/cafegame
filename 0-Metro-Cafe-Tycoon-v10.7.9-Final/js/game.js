@@ -1,5 +1,5 @@
 // 초기화 · Firebase 연결 · 게임 데이터와 상태
-import { createCafeRenderer, drawRoomDecor } from "./graphics.js?v=10.7.15";
+import { createCafeRenderer, drawRoomDecor } from "./graphics.js?v=10.7.16";
     import { createEconomySystem, MAX_CAFE_MENUS } from "./economy.js";
     import { FURNITURE_CATALOG, ROOM_DECOR_CATALOG, ROOM_WALLPAPER_PRESETS, ROOM_FLOOR_PRESETS, getFurnitureById, getFurnitureSeatAnchors } from "./furniture.js";
     import { INGREDIENT_CATALOG, INGREDIENT_CATEGORIES, getIngredientById, evaluateCustomRecipe, evaluateCustomDessertRecipe } from "./ingredients.js";
@@ -101,7 +101,7 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js?v=10.7.15";
     //  - 상권 매출배율(mult)이 높을수록(강남·성수 등) 각 구간의 상단 배수를 적용합니다.
     //  - 신규 가입 초기 개업 보증금은 시작 자본(800만 원)에 맞춰 기존 값(openingDeposit)을 유지합니다.
     //  - 지점·건물의 16일 정산 수익은 기존 월세(legacyRent) 기준을 유지해 수익 인플레이션 없이 "지출"만 키웁니다.
-    const GAME_VERSION = "10.7.14";
+    const GAME_VERSION = "10.7.16";
     (function applyRealEstateRepriceV105() {
       const mults = METRO_LOCATIONS.map(l => l.mult);
       const lo = Math.min(...mults);
@@ -3739,6 +3739,7 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js?v=10.7.15";
       } else if (activePhoneApp === "msg") {
         titleEl.textContent = "💬 사장님 문자 메시지함";
         if (typeof clearPhoneAppAlert === "function") clearPhoneAppAlert("msg");
+        if (typeof window.cleanupVersionNoticeMessages === "function") window.cleanupVersionNoticeMessages();
 
         const catBanner = state.activeCateringOrder && state.activeCateringOrder.status === "accepted" ? (() => {
           const c = state.activeCateringOrder;
@@ -5964,7 +5965,7 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js?v=10.7.15";
         setCloudStatus("클라우드 저장을 불러왔습니다.", "synced");
         showToast(`☁️ '${state.cafeName}' 매장 데이터를 성공적으로 불러왔습니다!`, "sky");
         if (typeof window.consumeV105MigrationNotice === "function" && window.consumeV105MigrationNotice()) {
-          showToast("📢 v10.7.14 퇴장 동선·창밖 보행 개선이 적용됩니다.", "amber");
+          showToast("📢 v10.7.16 문자 중복·배달 주문 호출 개선이 적용됩니다.", "amber");
         }
       } catch (e) {
         console.error(e);
@@ -6514,6 +6515,28 @@ const GUIDE_QUESTS = [
 const V105_FINANCE_KEYS = ["sales", "deliverySales", "deliveryFees", "deliveryTips", "supplies", "costOfGoods", "payroll", "subscriptionFees", "rent", "rentalIncome", "dividends", "insurance", "branchRent", "branchLabor", "logistics", "wealthTax", "marketing", "cardFees", "vat", "incomeTax", "spoilage", "stockTaxes", "loanRepayment"];
 let v105MigrationNoticePending = false;
 
+function cleanupVersionNoticeMessages() {
+  if (!Array.isArray(state.messages)) state.messages = [];
+  const seenNotices = new Set();
+  let latestNoticeVersion = "";
+  state.messages = state.messages.filter(message => {
+    if (!message || typeof message !== "object") return true;
+    const sender = typeof message.sender === "string" ? message.sender : "";
+    const match = sender.match(/^v(\d+\.\d+\.\d+)\b.*안내$/);
+    if (!match) return true;
+    const key = `${sender}\u0000${String(message.text || "")}`;
+    if (seenNotices.has(key)) return false;
+    seenNotices.add(key);
+    if (!latestNoticeVersion) latestNoticeVersion = match[1];
+    return true;
+  });
+  if (typeof state.lastNotifiedVersion !== "string") state.lastNotifiedVersion = "";
+  if (!state.lastNotifiedVersion && latestNoticeVersion) {
+    state.lastNotifiedVersion = latestNoticeVersion;
+  }
+}
+window.cleanupVersionNoticeMessages = cleanupVersionNoticeMessages;
+
 function createEmptySeasonFinance() {
   const finance = {};
   V105_FINANCE_KEYS.forEach(key => { finance[key] = 0; });
@@ -6531,6 +6554,7 @@ function ensureV105State() {
   if (!Array.isArray(state.branches)) state.branches = [];
   if (!Array.isArray(state.buildings)) state.buildings = [];
   if (!Array.isArray(state.messages)) state.messages = [];
+  cleanupVersionNoticeMessages();
   state.branchLevels = (state.branchLevels && typeof state.branchLevels === "object" && !Array.isArray(state.branchLevels)) ? state.branchLevels : {};
   state.branches.forEach(id => {
     const level = Number(state.branchLevels[id]);
@@ -6576,18 +6600,22 @@ function ensureV105State() {
     delete state.employees.inventory;
   }
 
-  if (state.gameVersion !== GAME_VERSION) {
+  if (state.gameVersion !== CLIENT_VERSION) {
     state.migratedFromVersion = state.gameVersion || "10.4";
-    state.gameVersion = GAME_VERSION;
+    state.gameVersion = CLIENT_VERSION;
     v105MigrationNoticePending = true;
+  }
+  const noticeVersion = CLIENT_VERSION;
+  if (state.lastNotifiedVersion !== noticeVersion) {
     state.messages.unshift({
-      id: `msg_v105_notice_${Date.now()}`,
+      id: `msg_version_notice_${noticeVersion.replace(/\./g, "_")}`,
       category: "notice",
       unread: true,
-      sender: "v10.7.14 퇴장 동선·창밖 보행 안내",
+      sender: `v${noticeVersion} 배달·문자 안내`,
       time: `${state.day || 1}일차`,
-      text: "매장 손님과 배달 라이더가 OPEN 출입문까지 걸어 나가고, 창밖 행인에 보행 애니메이션을 적용했습니다."
+      text: "버전 안내는 업데이트당 한 번만 표시됩니다. 배달 주문 호출과 기존 안내 문자 중복 정리를 개선했습니다."
     });
+    state.lastNotifiedVersion = noticeVersion;
   }
 }
 window.consumeV105MigrationNotice = () => {
@@ -7314,8 +7342,8 @@ window.buyMarketingCampaign = (id) => {
   saveCloudProgress(false);
 };
 
-// ==================== v10.7.15 라이더 동선·이벤트룸 창밖 거리 패치노트 ====================
-const PATCH_NOTES_VERSION = "10.7.15";
+// ==================== v10.7.16 문자 중복·배달 주문 호출 패치노트 ====================
+const PATCH_NOTES_VERSION = "10.7.16";
 let patchNotesAutoShown = false;
 
 function readSeenPatchVersion() {
@@ -7367,7 +7395,7 @@ window.syncPatchNotesBadge = () => {
 
 
 // v10.6 part 1: operating costs, stock holding, offline settlement and ingredient freshness.
-const CLIENT_VERSION = "10.7.15";
+const CLIENT_VERSION = "10.7.16";
 const FRESH_INGREDIENT_LIFE = {
   milk: 5,
   oat_milk: 6,
@@ -8447,8 +8475,8 @@ const V107_STAFF = [
   { id: "warehouse", name: "창고 재고 관리 직원", role: "재료 10단위 미만 자동 발주 · 일반가 +12% · 배송비와 입고 대기", salary: 195000, icon: "📦", salesGuide: "권장 일 매출 60,000원 이상" }
 ];
 const DELIVERY_PLATFORM_FEE = 0.15;
-const DELIVERY_AUTO_ORDER_INTERVAL_MIN = 12;
-const DELIVERY_AUTO_ORDER_INTERVAL_MAX = 15;
+const DELIVERY_AUTO_ORDER_INTERVAL_MIN = 20;
+const DELIVERY_AUTO_ORDER_INTERVAL_MAX = 35;
 const DELIVERY_ORDER_DEADLINE = 36;
 let deliveryTickCounter = 0;
 let deliveryTray = {};
@@ -8502,6 +8530,27 @@ function ensureDeliveryModal() {
   return modal;
 }
 
+function scheduleNextDeliveryOrder() {
+  state.deliveryNextOrderIn = DELIVERY_AUTO_ORDER_INTERVAL_MIN
+    + Math.floor(Math.random() * (DELIVERY_AUTO_ORDER_INTERVAL_MAX - DELIVERY_AUTO_ORDER_INTERVAL_MIN + 1));
+}
+
+function cleanupDeliveryOrderQueue() {
+  const seenIds = new Set();
+  let waitingCount = 0;
+  state.deliveryOrders = state.deliveryOrders.filter(order => {
+    if (!order || typeof order !== "object" || typeof order.id !== "string" || !order.id
+      || !Array.isArray(order.items) || !["waiting", "packed"].includes(order.status)
+      || !order.items.length || seenIds.has(order.id)) return false;
+    if (order.status === "waiting") {
+      if (!(Number(order.remaining) > 0) || waitingCount >= 2) return false;
+      waitingCount++;
+    }
+    seenIds.add(order.id);
+    return true;
+  });
+}
+
 if (typeof STAFF_CATALOG !== "undefined") {
   V107_STAFF.forEach(staff => {
     if (!STAFF_CATALOG.some(current => current.id === staff.id)) STAFF_CATALOG.push(staff);
@@ -8532,6 +8581,7 @@ function ensureV107State() {
         menuId: String(item.menuId), name: String(item.name || "메뉴"), qty: Math.max(1, Math.floor(Number(item.qty) || 1))
       }))
     })).filter(order => ["waiting", "packed"].includes(order.status) && order.items.length);
+  cleanupDeliveryOrderQueue();
   state.deliveryStaffCount = Math.max(0, Math.floor(Number(state.deliveryStaffCount) || (state.employees && state.employees.delivery ? 1 : 0)));
   state.warehouseStaffCount = Math.max(0, Math.floor(Number(state.warehouseStaffCount) || (state.employees && state.employees.warehouse ? 1 : 0)));
   state.deliveryStats = state.deliveryStats && typeof state.deliveryStats === "object" ? state.deliveryStats : {};
@@ -8581,7 +8631,10 @@ function selectDeliveryMenuSet(allowRestock = false) {
 
 function createDeliveryOrder() {
   ensureV107State();
-  const menuSet = selectDeliveryMenuSet();
+  scheduleNextDeliveryOrder();
+  if (currentDeliveryOrders().length >= 2) return null;
+  let menuSet = selectDeliveryMenuSet();
+  if (!menuSet.length) menuSet = selectDeliveryMenuSet(true);
   if (!menuSet.length) return null;
   const order = {
     id: `DLV-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
@@ -8594,8 +8647,6 @@ function createDeliveryOrder() {
   state.deliveryOrders.unshift(order);
   state.deliveryOrders = state.deliveryOrders.slice(0, 12);
   state.deliveryStats.orders += 1;
-  state.deliveryNextOrderIn = DELIVERY_AUTO_ORDER_INTERVAL_MIN
-    + Math.floor(Math.random() * (DELIVERY_AUTO_ORDER_INTERVAL_MAX - DELIVERY_AUTO_ORDER_INTERVAL_MIN + 1));
   if (!window.isOfflineSettlement) showToast(`🛵 배팡이츠 신규 주문 ${order.items.length}종 도착!`, "amber");
   updateDeliveryBadge();
   return order;
@@ -8748,6 +8799,10 @@ window.openDeliveryPanel = () => {
 window.openDeliveryModal = window.openDeliveryPanel;
 window.createDeliveryTestOrder = () => {
   ensureV107State();
+  if (currentDeliveryOrders().length >= 2) {
+    showToast("배달 대기 주문은 최대 2건까지 받을 수 있습니다.", "amber");
+    return;
+  }
   const basic = (state.menus || []).find(menu => menu && menu.unlocked && ["americano", "espresso"].includes(menu.id));
   const fallback = basic || (state.menus || []).find(menu => menu && menu.unlocked);
   if (!fallback) {
@@ -8877,18 +8932,16 @@ function tickDeliverySystem() {
   deliveryTickCounter++;
   const minute = Number(state.minuteOfDay) || 0;
   const open = minute >= 480 && minute < 1440;
-  if (open) {
-    if (state.deliveryNextOrderIn === 0) {
-      state.deliveryNextOrderIn = DELIVERY_AUTO_ORDER_INTERVAL_MIN
-        + Math.floor(Math.random() * (DELIVERY_AUTO_ORDER_INTERVAL_MAX - DELIVERY_AUTO_ORDER_INTERVAL_MIN + 1));
+  if (open && state.deliveryBusinessOpen !== false) {
+    if (state.deliveryNextOrderIn <= 0) {
+      scheduleNextDeliveryOrder();
     } else {
       state.deliveryNextOrderIn = Math.max(0, state.deliveryNextOrderIn - 1);
       if (state.deliveryNextOrderIn === 0) {
-        if (currentDeliveryOrders().length < 8 && Math.random() < 0.6) {
+        if (currentDeliveryOrders().length < 2) {
           createDeliveryOrder();
         } else {
-          state.deliveryNextOrderIn = DELIVERY_AUTO_ORDER_INTERVAL_MIN
-            + Math.floor(Math.random() * (DELIVERY_AUTO_ORDER_INTERVAL_MAX - DELIVERY_AUTO_ORDER_INTERVAL_MIN + 1));
+          scheduleNextDeliveryOrder();
         }
       }
     }

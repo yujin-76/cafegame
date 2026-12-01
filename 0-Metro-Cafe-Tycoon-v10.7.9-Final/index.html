@@ -95,9 +95,9 @@
         <span id="hudRegulars" class="rounded-full border border-rose-900/70 bg-rose-950/50 px-2 py-1 text-[9px] font-bold text-rose-300 whitespace-nowrap">0/8명 · 1개점</span>
         <button id="patchNotesBadgeBtn" type="button" onclick="openPatchNotes()"
           class="relative bg-amber-500/15 hover:bg-amber-500/30 border border-amber-400/60 text-amber-200 px-2 py-1 rounded-xl text-[10px] sm:text-xs font-extrabold flex items-center gap-1 transition whitespace-nowrap"
-          title="v10.7.15 최신 변경 사항 보기">
+          title="v10.7.16 최신 변경 사항 보기">
           <span>📢</span>
-          <span>v10.7.15 패치노트</span>
+          <span>v10.7.16 패치노트</span>
           <span id="patchNotesNewDot" class="hidden absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-rose-500 border border-stone-950"></span>
         </button>
         <button id="toastHistoryBtn" type="button" onclick="toggleToastHistory()"
@@ -728,25 +728,26 @@
   </div>
 
   <!-- ==================== Firebase & 메인 게임 스크립트 ==================== -->
-  <script type="module" src="js/game.js?v=10.7.15"></script>
+  <script type="module" src="js/game.js?v=10.7.16"></script>
 
   <!-- ==================== 튜토리얼 / 기능 가이드 모달 ==================== -->
-  <!-- ==================== v10.7.15 최신 변경 사항 패치노트 모달 ==================== -->
+  <!-- ==================== v10.7.16 최신 변경 사항 패치노트 모달 ==================== -->
   <div id="patchNotesModal" class="hidden fixed inset-0 z-[80] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3">
     <div class="bg-stone-900 border-2 border-amber-500/60 rounded-3xl max-w-lg w-full max-h-[88vh] flex flex-col shadow-2xl">
       <div class="px-5 pt-4 pb-2 flex items-start justify-between gap-2">
         <div>
-          <div class="text-[11px] font-extrabold text-amber-300">📢 UPDATE · v10.7.15 라이더 동선·이벤트룸 창밖 거리</div>
+          <div class="text-[11px] font-extrabold text-amber-300">📢 UPDATE · v10.7.16 문자 중복·배달 주문 호출</div>
           <h3 class="text-base sm:text-lg font-black text-white">Metro Cafe Tycoon 패치노트</h3>
         </div>
         <button type="button" onclick="closePatchNotes()" class="w-8 h-8 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-300 text-sm font-black" title="닫기 (다음 접속 때 다시 표시)">✕</button>
       </div>
       <div class="px-5 pb-3 overflow-y-auto space-y-3 text-xs text-stone-300 leading-relaxed">
         <section class="rounded-2xl border border-amber-500/40 bg-amber-950/25 p-3">
-          <div class="font-black text-amber-200 mb-1">✨ v10.7.15 라이더 동선·이벤트룸 창밖 거리</div>
+          <div class="font-black text-amber-200 mb-1">✨ v10.7.16 문자 중복·배달 주문 호출</div>
           <ul class="list-disc pl-4 space-y-0.5">
-            <li>배달 라이더가 픽업 카운터 몸체를 가로지르지 않고 앞쪽 통로로 우회해 정면에서 수령한 뒤 같은 통로로 퇴장합니다.</li>
-            <li>이벤트룸 확장 오픈 시 창문에서도 메인 홀과 같은 일러스트 행인·오토바이 보행/주행 연출을 표시하며, 잠금 상태에서는 숨깁니다.</li>
+            <li>버전 업데이트 안내 문자는 버전당 한 번만 보내며, 기존 메시지함의 동일한 중복 안내를 정리합니다.</li>
+            <li>만료·비정상 배달 대기 데이터를 정리하고 주문 대기 슬롯을 2건으로 제한했습니다.</li>
+            <li>배달 영업 시간 중 재고가 부족해도 해금 메뉴가 있으면 주문 호출을 계속하고, 호출 간격을 실제 약 20~35초로 조정했습니다.</li>
           </ul>
         </section>
         <div class="patch-notes-legacy hidden">
@@ -778,7 +779,7 @@
         <section class="rounded-2xl border border-stone-800 bg-stone-950/80 p-3">
           <div class="font-black text-emerald-200 mb-1">📢 4. 패치노트 시스템</div>
           <ul class="list-disc pl-4 space-y-0.5">
-            <li>업데이트 때마다 이 창이 1회 자동 표시되며, 상단 <b>📢 v10.7.15 패치노트</b> 버튼으로 언제든 다시 열 수 있습니다.</li>
+            <li>업데이트 때마다 이 창이 1회 자동 표시되며, 상단 <b>📢 v10.7.16 패치노트</b> 버튼으로 언제든 다시 열 수 있습니다.</li>
           </ul>
         </section>
         <section class="rounded-2xl border border-stone-800 bg-stone-950/80 p-3">

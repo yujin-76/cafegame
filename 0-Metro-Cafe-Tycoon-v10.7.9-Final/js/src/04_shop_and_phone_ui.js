@@ -1892,6 +1892,7 @@
       } else if (activePhoneApp === "msg") {
         titleEl.textContent = "💬 사장님 문자 메시지함";
         if (typeof clearPhoneAppAlert === "function") clearPhoneAppAlert("msg");
+        if (typeof window.cleanupVersionNoticeMessages === "function") window.cleanupVersionNoticeMessages();
 
         const catBanner = state.activeCateringOrder && state.activeCateringOrder.status === "accepted" ? (() => {
           const c = state.activeCateringOrder;

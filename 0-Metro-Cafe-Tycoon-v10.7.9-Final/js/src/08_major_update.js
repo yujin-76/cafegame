@@ -22,6 +22,28 @@ const GUIDE_QUESTS = [
 const V105_FINANCE_KEYS = ["sales", "deliverySales", "deliveryFees", "deliveryTips", "supplies", "costOfGoods", "payroll", "subscriptionFees", "rent", "rentalIncome", "dividends", "insurance", "branchRent", "branchLabor", "logistics", "wealthTax", "marketing", "cardFees", "vat", "incomeTax", "spoilage", "stockTaxes", "loanRepayment"];
 let v105MigrationNoticePending = false;
 
+function cleanupVersionNoticeMessages() {
+  if (!Array.isArray(state.messages)) state.messages = [];
+  const seenNotices = new Set();
+  let latestNoticeVersion = "";
+  state.messages = state.messages.filter(message => {
+    if (!message || typeof message !== "object") return true;
+    const sender = typeof message.sender === "string" ? message.sender : "";
+    const match = sender.match(/^v(\d+\.\d+\.\d+)\b.*안내$/);
+    if (!match) return true;
+    const key = `${sender}\u0000${String(message.text || "")}`;
+    if (seenNotices.has(key)) return false;
+    seenNotices.add(key);
+    if (!latestNoticeVersion) latestNoticeVersion = match[1];
+    return true;
+  });
+  if (typeof state.lastNotifiedVersion !== "string") state.lastNotifiedVersion = "";
+  if (!state.lastNotifiedVersion && latestNoticeVersion) {
+    state.lastNotifiedVersion = latestNoticeVersion;
+  }
+}
+window.cleanupVersionNoticeMessages = cleanupVersionNoticeMessages;
+
 function createEmptySeasonFinance() {
   const finance = {};
   V105_FINANCE_KEYS.forEach(key => { finance[key] = 0; });
@@ -39,6 +61,7 @@ function ensureV105State() {
   if (!Array.isArray(state.branches)) state.branches = [];
   if (!Array.isArray(state.buildings)) state.buildings = [];
   if (!Array.isArray(state.messages)) state.messages = [];
+  cleanupVersionNoticeMessages();
   state.branchLevels = (state.branchLevels && typeof state.branchLevels === "object" && !Array.isArray(state.branchLevels)) ? state.branchLevels : {};
   state.branches.forEach(id => {
     const level = Number(state.branchLevels[id]);
@@ -84,18 +107,22 @@ function ensureV105State() {
     delete state.employees.inventory;
   }
 
-  if (state.gameVersion !== GAME_VERSION) {
+  if (state.gameVersion !== CLIENT_VERSION) {
     state.migratedFromVersion = state.gameVersion || "10.4";
-    state.gameVersion = GAME_VERSION;
+    state.gameVersion = CLIENT_VERSION;
     v105MigrationNoticePending = true;
+  }
+  const noticeVersion = CLIENT_VERSION;
+  if (state.lastNotifiedVersion !== noticeVersion) {
     state.messages.unshift({
-      id: `msg_v105_notice_${Date.now()}`,
+      id: `msg_version_notice_${noticeVersion.replace(/\./g, "_")}`,
       category: "notice",
       unread: true,
-      sender: "v10.7.14 퇴장 동선·창밖 보행 안내",
+      sender: `v${noticeVersion} 배달·문자 안내`,
       time: `${state.day || 1}일차`,
-      text: "매장 손님과 배달 라이더가 OPEN 출입문까지 걸어 나가고, 창밖 행인에 보행 애니메이션을 적용했습니다."
+      text: "버전 안내는 업데이트당 한 번만 표시됩니다. 배달 주문 호출과 기존 안내 문자 중복 정리를 개선했습니다."
     });
+    state.lastNotifiedVersion = noticeVersion;
   }
 }
 window.consumeV105MigrationNotice = () => {
@@ -822,8 +849,8 @@ window.buyMarketingCampaign = (id) => {
   saveCloudProgress(false);
 };
 
-// ==================== v10.7.15 라이더 동선·이벤트룸 창밖 거리 패치노트 ====================
-const PATCH_NOTES_VERSION = "10.7.15";
+// ==================== v10.7.16 문자 중복·배달 주문 호출 패치노트 ====================
+const PATCH_NOTES_VERSION = "10.7.16";
 let patchNotesAutoShown = false;
 
 function readSeenPatchVersion() {

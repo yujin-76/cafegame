@@ -521,7 +521,7 @@
         setCloudStatus("클라우드 저장을 불러왔습니다.", "synced");
         showToast(`☁️ '${state.cafeName}' 매장 데이터를 성공적으로 불러왔습니다!`, "sky");
         if (typeof window.consumeV105MigrationNotice === "function" && window.consumeV105MigrationNotice()) {
-          showToast("📢 v10.7.14 퇴장 동선·창밖 보행 개선이 적용됩니다.", "amber");
+          showToast("📢 v10.7.16 문자 중복·배달 주문 호출 개선이 적용됩니다.", "amber");
         }
       } catch (e) {
         console.error(e);
