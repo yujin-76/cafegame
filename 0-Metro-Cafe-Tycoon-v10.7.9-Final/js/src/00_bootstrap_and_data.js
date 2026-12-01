@@ -1,5 +1,5 @@
 // 초기화 · Firebase 연결 · 게임 데이터와 상태
-import { createCafeRenderer, drawRoomDecor } from "./graphics.js?v=10.7.14";
+import { createCafeRenderer, drawRoomDecor } from "./graphics.js?v=10.7.15";
     import { createEconomySystem, MAX_CAFE_MENUS } from "./economy.js";
     import { FURNITURE_CATALOG, ROOM_DECOR_CATALOG, ROOM_WALLPAPER_PRESETS, ROOM_FLOOR_PRESETS, getFurnitureById, getFurnitureSeatAnchors } from "./furniture.js";
     import { INGREDIENT_CATALOG, INGREDIENT_CATEGORIES, getIngredientById, evaluateCustomRecipe, evaluateCustomDessertRecipe } from "./ingredients.js";

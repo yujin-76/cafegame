@@ -1,6 +1,6 @@
 // Cafe scene rendering only. Game state is supplied by game.js through getters.
 import { getFurnitureById, getFurnitureSeatAnchors, ROOM_WALLPAPER_PRESETS, ROOM_FLOOR_PRESETS } from "./furniture.js";
-import { drawLocationWindowScenery, drawWindowWeather, getCafeWindowStreetLayers } from "./scenery.js?v=10.7.14";
+import { drawLocationWindowScenery, drawWindowWeather, getCafeWindowStreetLayers } from "./scenery.js?v=10.7.15";
 
 export function drawRoomDecor(ctx, state, width, height, catalog, onlyId = null) {
   const active = state && state.activeRoom;
@@ -2705,8 +2705,9 @@ export function createCafeRenderer({ canvas, getState, getScenicMode, getCustome
       sceneCtx.fillRect(x - 11, h * 0.115, 22, 5);
     });
 
-    const drawWindow = rect => {
+    const drawWindow = (rect, showTraffic = false) => {
       drawCafeWindowScenery(sceneCtx, rect, state, sec, locationId);
+      if (showTraffic) drawCafeWindowTraffic(sceneCtx, rect, state, sec);
       sceneCtx.fillStyle = "#573922";
       sceneCtx.fillRect(rect.x - 6, rect.y - 6, rect.width + 12, 7);
       sceneCtx.fillRect(rect.x - 6, rect.y + rect.height - 1, rect.width + 12, 8);
@@ -2753,8 +2754,8 @@ export function createCafeRenderer({ canvas, getState, getScenicMode, getCustome
       sceneCtx.lineTo(x + boxWidth - 2, footY - boxHeight + 3);
       sceneCtx.stroke();
     };
-    const drawPixelWindow = rect => {
-      drawWindow(rect);
+    const drawPixelWindow = (rect, showTraffic = false) => {
+      drawWindow(rect, showTraffic);
       sceneCtx.strokeStyle = "#382316";
       sceneCtx.lineWidth = 3;
       sceneCtx.strokeRect(rect.x, rect.y, rect.width, rect.height);
@@ -2902,8 +2903,8 @@ export function createCafeRenderer({ canvas, getState, getScenicMode, getCustome
       });
     } else if (room === "right") {
       const rightWindow = { x: w * 0.13, y: h * 0.13, width: w * 0.74, height: h * 0.40 };
-      drawPixelWindow(rightWindow);
       const unlocked = Array.isArray(state.unlockedRooms) && state.unlockedRooms.includes("right");
+      drawPixelWindow(rightWindow, unlocked);
       if (!unlocked) {
         sceneCtx.fillStyle = "rgba(33, 25, 19, 0.9)";
         sceneCtx.fillRect(w * 0.24, h * 0.60, w * 0.52, h * 0.13);

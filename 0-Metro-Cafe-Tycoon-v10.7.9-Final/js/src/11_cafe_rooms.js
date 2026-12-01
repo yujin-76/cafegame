@@ -238,16 +238,25 @@ window.getCafeRoomRiderPosition = (rider, now = performance.now() / 1000) => {
   if (!rider) return null;
   const elapsed = now - rider.startedAt;
   const door = window.getCafeRoomDoorExitPoint();
-  const counter = { x: 0.35, y: 0.78 };
+  const approach = { x: door.x, y: 0.84 };
+  const pickupStand = { x: 0.35, y: 0.84 };
   const mix = (from, to, progress) => from + (to - from) * Math.max(0, Math.min(1, progress));
   if (elapsed < 0 || elapsed > 7.2) return null;
   if (elapsed < 1.7) {
-    const progress = elapsed / 1.7;
-    return { x: mix(door.x, counter.x, progress), y: mix(door.y, counter.y, progress) };
+    if (elapsed < 0.8) {
+      const progress = elapsed / 0.8;
+      return { x: door.x, y: mix(door.y, approach.y, progress) };
+    }
+    const progress = (elapsed - 0.8) / 0.9;
+    return { x: mix(approach.x, pickupStand.x, progress), y: pickupStand.y };
   }
-  if (elapsed < 4.2) return counter;
-  const progress = (elapsed - 4.2) / 1.8;
-  return { x: mix(counter.x, door.x, progress), y: mix(counter.y, door.y, progress) };
+  if (elapsed < 4.2) return pickupStand;
+  if (elapsed < 6.0) {
+    const progress = (elapsed - 4.2) / 1.8;
+    return { x: mix(pickupStand.x, approach.x, progress), y: approach.y };
+  }
+  const progress = (elapsed - 6.0) / 1.2;
+  return { x: door.x, y: mix(approach.y, door.y, progress) };
 };
 window.tickCafeRoomRiders = () => {
   const now = performance.now() / 1000;

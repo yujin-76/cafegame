@@ -822,8 +822,8 @@ window.buyMarketingCampaign = (id) => {
   saveCloudProgress(false);
 };
 
-// ==================== v10.7.14 퇴장 동선·창밖 보행 패치노트 ====================
-const PATCH_NOTES_VERSION = "10.7.14";
+// ==================== v10.7.15 라이더 동선·이벤트룸 창밖 거리 패치노트 ====================
+const PATCH_NOTES_VERSION = "10.7.15";
 let patchNotesAutoShown = false;
 
 function readSeenPatchVersion() {
