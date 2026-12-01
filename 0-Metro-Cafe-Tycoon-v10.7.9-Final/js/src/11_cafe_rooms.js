@@ -225,6 +225,7 @@ window.takeCafeRoomPickupBag = () => {
   return true;
 };
 window.spawnCafeRoomRider = (orderId = null) => {
+  if (state.activeRoom !== "left") return false;
   if (orderId && roomTravelers.some(traveler => traveler.orderId === orderId)) return;
   const queuedRiders = roomTravelers.filter(traveler => performance.now() / 1000 - traveler.startedAt < 7.2).length;
   roomTravelers.push({
@@ -234,6 +235,7 @@ window.spawnCafeRoomRider = (orderId = null) => {
     pickupDone: false,
     hasPickupBag: false
   });
+  return true;
 };
 window.getCafeRoomRiders = () => roomTravelers;
 window.beginCafeRoomEventJourney = () => {

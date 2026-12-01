@@ -1,5 +1,5 @@
 // 초기화 · Firebase 연결 · 게임 데이터와 상태
-import { createCafeRenderer, drawRoomDecor } from "./graphics.js?v=10.7.11-fix2&rev=2";
+import { createCafeRenderer, drawRoomDecor } from "./graphics.js?v=10.7.12";
     import { createEconomySystem, MAX_CAFE_MENUS } from "./economy.js";
     import { FURNITURE_CATALOG, ROOM_DECOR_CATALOG, ROOM_WALLPAPER_PRESETS, ROOM_FLOOR_PRESETS, getFurnitureById, getFurnitureSeatAnchors } from "./furniture.js";
     import { INGREDIENT_CATALOG, INGREDIENT_CATEGORIES, getIngredientById, evaluateCustomRecipe, evaluateCustomDessertRecipe } from "./ingredients.js";
@@ -101,7 +101,7 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js?v=10.7.11-fix2&
     //  - 상권 매출배율(mult)이 높을수록(강남·성수 등) 각 구간의 상단 배수를 적용합니다.
     //  - 신규 가입 초기 개업 보증금은 시작 자본(800만 원)에 맞춰 기존 값(openingDeposit)을 유지합니다.
     //  - 지점·건물의 16일 정산 수익은 기존 월세(legacyRent) 기준을 유지해 수익 인플레이션 없이 "지출"만 키웁니다.
-    const GAME_VERSION = "10.7.11-fix2";
+    const GAME_VERSION = "10.7.12";
     (function applyRealEstateRepriceV105() {
       const mults = METRO_LOCATIONS.map(l => l.mult);
       const lo = Math.min(...mults);
@@ -5960,7 +5960,7 @@ import { createCafeRenderer, drawRoomDecor } from "./graphics.js?v=10.7.11-fix2&
         setCloudStatus("클라우드 저장을 불러왔습니다.", "synced");
         showToast(`☁️ '${state.cafeName}' 매장 데이터를 성공적으로 불러왔습니다!`, "sky");
         if (typeof window.consumeV105MigrationNotice === "function" && window.consumeV105MigrationNotice()) {
-          showToast("📢 v10.7.11-fix2 시각·배달 연출 안정화가 적용됩니다.", "amber");
+          showToast("📢 v10.7.12 배달 동선·현관·창밖 비율 조정이 적용됩니다.", "amber");
         }
       } catch (e) {
         console.error(e);
@@ -6580,9 +6580,9 @@ function ensureV105State() {
       id: `msg_v105_notice_${Date.now()}`,
       category: "notice",
       unread: true,
-      sender: "v10.7.11-fix2 시각·배달 연출 안정화 안내",
+      sender: "v10.7.12 배달 동선·현관·창밖 비율 조정 안내",
       time: `${state.day || 1}일차`,
-      text: "배달 픽업 라이더 연출, 창밖 스프라이트·날씨, 좌석 정렬과 현관 동선을 안정화했습니다."
+      text: "라이더는 현관에서만 이동·수령하고, 픽업 카운터·봉투·직원 위치와 창밖 오토바이 크기를 조정했습니다."
     });
   }
 }
@@ -7310,8 +7310,8 @@ window.buyMarketingCampaign = (id) => {
   saveCloudProgress(false);
 };
 
-// ==================== v10.7.11-fix2 시각·배달 연출 안정화 패치노트 ====================
-const PATCH_NOTES_VERSION = "10.7.11-fix2";
+// ==================== v10.7.12 배달·현관·창밖 시각 안정화 패치노트 ====================
+const PATCH_NOTES_VERSION = "10.7.12";
 let patchNotesAutoShown = false;
 
 function readSeenPatchVersion() {
@@ -7363,7 +7363,7 @@ window.syncPatchNotesBadge = () => {
 
 
 // v10.6 part 1: operating costs, stock holding, offline settlement and ingredient freshness.
-const CLIENT_VERSION = "10.7.11-fix2";
+const CLIENT_VERSION = "10.7.12";
 const FRESH_INGREDIENT_LIFE = {
   milk: 5,
   oat_milk: 6,
@@ -8806,11 +8806,11 @@ window.packDeliveryOrder = id => {
   }
   order.status = "packed";
   order.packedAt = Date.now();
-  window.spawnCafeRoomRider(order.id);
   deliveryTray = {};
   selectedDeliveryOrderId = null;
-  ensureDeliveryModal().classList.add("hidden");
   if (typeof window.changeCafeRoomTo === "function") window.changeCafeRoomTo("left");
+  window.spawnCafeRoomRider(order.id);
+  ensureDeliveryModal().classList.add("hidden");
   showToast("🛵 배달 라이더가 픽업하러 오고 있습니다.", "sky");
   updateDeliveryBadge();
 };
@@ -9301,6 +9301,7 @@ window.takeCafeRoomPickupBag = () => {
   return true;
 };
 window.spawnCafeRoomRider = (orderId = null) => {
+  if (state.activeRoom !== "left") return false;
   if (orderId && roomTravelers.some(traveler => traveler.orderId === orderId)) return;
   const queuedRiders = roomTravelers.filter(traveler => performance.now() / 1000 - traveler.startedAt < 7.2).length;
   roomTravelers.push({
@@ -9310,6 +9311,7 @@ window.spawnCafeRoomRider = (orderId = null) => {
     pickupDone: false,
     hasPickupBag: false
   });
+  return true;
 };
 window.getCafeRoomRiders = () => roomTravelers;
 window.beginCafeRoomEventJourney = () => {

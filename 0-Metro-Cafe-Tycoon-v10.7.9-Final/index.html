@@ -95,9 +95,9 @@
         <span id="hudRegulars" class="rounded-full border border-rose-900/70 bg-rose-950/50 px-2 py-1 text-[9px] font-bold text-rose-300 whitespace-nowrap">0/8명 · 1개점</span>
         <button id="patchNotesBadgeBtn" type="button" onclick="openPatchNotes()"
           class="relative bg-amber-500/15 hover:bg-amber-500/30 border border-amber-400/60 text-amber-200 px-2 py-1 rounded-xl text-[10px] sm:text-xs font-extrabold flex items-center gap-1 transition whitespace-nowrap"
-          title="v10.7.11-fix2 최신 변경 사항 보기">
+          title="v10.7.12 최신 변경 사항 보기">
           <span>📢</span>
-          <span>v10.7.11-fix2 패치노트</span>
+          <span>v10.7.12 패치노트</span>
           <span id="patchNotesNewDot" class="hidden absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-rose-500 border border-stone-950"></span>
         </button>
         <button id="toastHistoryBtn" type="button" onclick="toggleToastHistory()"
@@ -731,25 +731,23 @@
   <script type="module" src="js/game.js"></script>
 
   <!-- ==================== 튜토리얼 / 기능 가이드 모달 ==================== -->
-  <!-- ==================== v10.7.11-fix2 최신 변경 사항 패치노트 모달 ==================== -->
+  <!-- ==================== v10.7.12 최신 변경 사항 패치노트 모달 ==================== -->
   <div id="patchNotesModal" class="hidden fixed inset-0 z-[80] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3">
     <div class="bg-stone-900 border-2 border-amber-500/60 rounded-3xl max-w-lg w-full max-h-[88vh] flex flex-col shadow-2xl">
       <div class="px-5 pt-4 pb-2 flex items-start justify-between gap-2">
         <div>
-          <div class="text-[11px] font-extrabold text-amber-300">📢 UPDATE · v10.7.11-fix2 시각·배달 연출 안정화</div>
+          <div class="text-[11px] font-extrabold text-amber-300">📢 UPDATE · v10.7.12 배달·현관·창밖 시각 안정화</div>
           <h3 class="text-base sm:text-lg font-black text-white">Metro Cafe Tycoon 패치노트</h3>
         </div>
         <button type="button" onclick="closePatchNotes()" class="w-8 h-8 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-300 text-sm font-black" title="닫기 (다음 접속 때 다시 표시)">✕</button>
       </div>
       <div class="px-5 pb-3 overflow-y-auto space-y-3 text-xs text-stone-300 leading-relaxed">
         <section class="rounded-2xl border border-amber-500/40 bg-amber-950/25 p-3">
-          <div class="font-black text-amber-200 mb-1">✨ v10.7.11-fix2 시각·동선 안정화</div>
+          <div class="font-black text-amber-200 mb-1">✨ v10.7.12 배달·현관·창밖 시각 안정화</div>
           <ul class="list-disc pl-4 space-y-0.5">
-            <li>포장 대기 주문마다 픽업 카운터에 주문번호 봉투를 표시하고, 라이더의 입장·수령·퇴장을 배달 정산에 연결했습니다.</li>
-            <li>창밖 행인을 실내와 같은 손님 스프라이트로 통일하고 메인 홀 유리창 안에서만 보이도록 제한했습니다.</li>
-            <li>메인 홀과 이벤트룸의 빗줄기 렌더러를 통일하고 길이·밀도·속도를 맞췄습니다.</li>
-            <li>좌석 위치와 손님 Y-정렬을 다듬고, 현관 이동 동선·픽업 카운터·창밖 트래픽의 겹침과 잔상을 정리했습니다.</li>
-            <li>상단 토스트를 3탭 스위처 아래로 옮겨 탭 클릭을 가리지 않게 했습니다.</li>
+            <li>배달 라이더 업데이트와 말풍선·캐릭터 렌더링을 현관으로 한정하고, 출입문과 픽업 카운터 사이의 동선으로 고정했습니다.</li>
+            <li>픽업 카운터를 뒷벽에 밀착하고 포장 주문번호 봉투를 상판 중앙에 표시하며, 직원들을 작업 위치에 배치했습니다.</li>
+            <li>창밖 오토바이와 헬멧 라이더 크기를 절반으로 줄이고 메인 홀 창문 클립 안에서만 지나가도록 유지했습니다.</li>
           </ul>
         </section>
         <div class="patch-notes-legacy hidden">
@@ -781,7 +779,7 @@
         <section class="rounded-2xl border border-stone-800 bg-stone-950/80 p-3">
           <div class="font-black text-emerald-200 mb-1">📢 4. 패치노트 시스템</div>
           <ul class="list-disc pl-4 space-y-0.5">
-            <li>업데이트 때마다 이 창이 1회 자동 표시되며, 상단 <b>📢 v10.7.11-fix2 패치노트</b> 버튼으로 언제든 다시 열 수 있습니다.</li>
+            <li>업데이트 때마다 이 창이 1회 자동 표시되며, 상단 <b>📢 v10.7.12 패치노트</b> 버튼으로 언제든 다시 열 수 있습니다.</li>
           </ul>
         </section>
         <section class="rounded-2xl border border-stone-800 bg-stone-950/80 p-3">

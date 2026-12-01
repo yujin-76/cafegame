@@ -365,11 +365,11 @@ window.packDeliveryOrder = id => {
   }
   order.status = "packed";
   order.packedAt = Date.now();
-  window.spawnCafeRoomRider(order.id);
   deliveryTray = {};
   selectedDeliveryOrderId = null;
-  ensureDeliveryModal().classList.add("hidden");
   if (typeof window.changeCafeRoomTo === "function") window.changeCafeRoomTo("left");
+  window.spawnCafeRoomRider(order.id);
+  ensureDeliveryModal().classList.add("hidden");
   showToast("🛵 배달 라이더가 픽업하러 오고 있습니다.", "sky");
   updateDeliveryBadge();
 };

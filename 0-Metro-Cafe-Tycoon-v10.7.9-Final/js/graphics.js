@@ -1,6 +1,6 @@
 // Cafe scene rendering only. Game state is supplied by game.js through getters.
 import { getFurnitureById, getFurnitureSeatAnchors, ROOM_WALLPAPER_PRESETS, ROOM_FLOOR_PRESETS } from "./furniture.js";
-import { drawLocationWindowScenery, drawWindowWeather, getCafeWindowStreetLayers } from "./scenery.js?v=10.7.11-fix2&rev=2";
+import { drawLocationWindowScenery, drawWindowWeather, getCafeWindowStreetLayers } from "./scenery.js?v=10.7.12";
 
 export function drawRoomDecor(ctx, state, width, height, catalog, onlyId = null) {
   const active = state && state.activeRoom;
@@ -2480,7 +2480,7 @@ export function createCafeRenderer({ canvas, getState, getScenicMode, getCustome
       const traffic = typeof window.getCafeStreetTrafficActors === "function"
         ? window.getCafeStreetTrafficActors(sec)
         : { pedestrians: [], motorcycles: [] };
-      const motorcycleScale = Math.max(0.82, Math.min(1.35, rect.height / 310));
+      const motorcycleScale = 0.5 * Math.max(0.82, Math.min(1.35, rect.height / 310));
       (traffic.motorcycles || []).forEach(bike => {
         try {
           drawNearStreetMotorcycle(ctx, rect.x + bike.x * rect.width, foregroundY + 10 * motorcycleScale, motorcycleScale, bike.phase, true, bike.direction);
@@ -2488,21 +2488,23 @@ export function createCafeRenderer({ canvas, getState, getScenicMode, getCustome
           console.error(error);
         }
       });
-      const riders = typeof window.getCafeRoomRiders === "function" ? window.getCafeRoomRiders() : [];
-      riders.forEach(rider => {
-        try {
-          const elapsed = sec - rider.startedAt;
-          if (elapsed < 0 || elapsed > 7.2) return;
-          const bikeX = elapsed < 1.6
-            ? 1.14 - 0.31 * (elapsed / 1.6)
-            : elapsed < 5.3
-              ? 0.83
-              : 0.83 + 0.34 * Math.min(1, (elapsed - 5.3) / 1.9);
-          drawNearStreetMotorcycle(ctx, rect.x + bikeX * rect.width, foregroundY + 10 * motorcycleScale, motorcycleScale, elapsed, elapsed < 1.6 || elapsed >= 5.3, elapsed < 1.6 ? -1 : 1);
-        } catch (error) {
-          console.error(error);
-        }
-      });
+      if (state.activeRoom === "left") {
+        const riders = typeof window.getCafeRoomRiders === "function" ? window.getCafeRoomRiders() : [];
+        riders.forEach(rider => {
+          try {
+            const elapsed = sec - rider.startedAt;
+            if (elapsed < 0 || elapsed > 7.2) return;
+            const bikeX = elapsed < 1.6
+              ? 1.14 - 0.31 * (elapsed / 1.6)
+              : elapsed < 5.3
+                ? 0.83
+                : 0.83 + 0.34 * Math.min(1, (elapsed - 5.3) / 1.9);
+            drawNearStreetMotorcycle(ctx, rect.x + bikeX * rect.width, foregroundY + 10 * motorcycleScale, motorcycleScale, elapsed, elapsed < 1.6 || elapsed >= 5.3, elapsed < 1.6 ? -1 : 1);
+          } catch (error) {
+            console.error(error);
+          }
+        });
+      }
       const pedestrians = (traffic.pedestrians || []).slice().sort((a, b) => a.x - b.x);
       let lastX = -Infinity;
       pedestrians.forEach(pedestrian => {
@@ -2601,6 +2603,7 @@ export function createCafeRenderer({ canvas, getState, getScenicMode, getCustome
   }
 
   function updateCafeRoomRiders(sec, state) {
+    if (state.activeRoom !== "left") return;
     const riders = typeof window.getCafeRoomRiders === "function" ? window.getCafeRoomRiders() : [];
     const packedOrders = Array.isArray(state.deliveryOrders)
       ? state.deliveryOrders.filter(order => order.status === "packed")
@@ -2608,10 +2611,6 @@ export function createCafeRenderer({ canvas, getState, getScenicMode, getCustome
     packedOrders.forEach(order => {
       if (!riders.some(rider => rider.orderId === order.id)) {
         window.spawnCafeRoomRider?.(order.id);
-        if (state.activeRoom !== "left") {
-          if (typeof window.changeCafeRoomTo === "function") window.changeCafeRoomTo("left");
-          else state.activeRoom = "left";
-        }
       }
     });
     for (let index = riders.length - 1; index >= 0; index--) {
@@ -2811,9 +2810,9 @@ export function createCafeRenderer({ canvas, getState, getScenicMode, getCustome
       sceneCtx.fillRect(door.x + door.width * 0.48, door.y - 22, 4, 7);
       const packX = w * 0.18;
       const packWidth = w * 0.36;
-      const packTopY = h * 0.635;
-      const packFrontY = h * 0.715;
-      const packFoot = h * 0.805;
+      const packTopY = wallBottom;
+      const packFrontY = h * 0.69;
+      const packFoot = h * 0.78;
       addDepthItem(packFoot, () => {
         sceneCtx.fillStyle = "rgba(18, 11, 7, 0.34)";
         sceneCtx.beginPath();
@@ -2830,44 +2829,46 @@ export function createCafeRenderer({ canvas, getState, getScenicMode, getCustome
         sceneCtx.strokeRect(packX, packFrontY, packWidth, packFoot - packFrontY);
 
         const signX = packX + packWidth * 0.5;
+        const signY = packTopY - 27;
         sceneCtx.fillStyle = "#4a2d1b";
-        sceneCtx.fillRect(signX - 49, h * 0.555, 98, 25);
+        sceneCtx.fillRect(signX - 49, signY, 98, 25);
         sceneCtx.strokeStyle = "#d7ad73";
         sceneCtx.lineWidth = 2;
-        sceneCtx.strokeRect(signX - 49, h * 0.555, 98, 25);
+        sceneCtx.strokeRect(signX - 49, signY, 98, 25);
         sceneCtx.fillStyle = "#fff1c8";
         sceneCtx.font = "bold 12px sans-serif";
         sceneCtx.textAlign = "center";
         sceneCtx.textBaseline = "middle";
-        sceneCtx.fillText("PICKUP", signX, h * 0.555 + 13);
+        sceneCtx.fillText("PICKUP", signX, signY + 13);
 
         const bags = typeof window.getCafeRoomPickupBags === "function" ? window.getCafeRoomPickupBags() : [];
-        const bagWidth = Math.min(23, w * 0.032);
-        const bagHeight = Math.min(20, h * 0.025);
-        const columns = 5;
-        const bagAreaWidth = packWidth * 0.69;
+        const bagWidth = Math.min(36, w * 0.065);
+        const bagHeight = Math.min(30, h * 0.038);
+        const columns = Math.min(3, bags.length);
         bags.forEach((bag, index) => {
           const row = Math.floor(index / columns);
-          const column = index % columns;
-          const bagX = packX + bagAreaWidth * ((column + 0.5) / columns);
-          const bagY = packTopY + 8 + row * (bagHeight * 0.72);
+          const rowStart = row * columns;
+          const rowLength = Math.min(columns, bags.length - rowStart);
+          const column = index - rowStart;
+          const bagX = packX + packWidth * 0.5 + (column - (rowLength - 1) / 2) * (bagWidth * 1.12);
+          const bagY = packTopY + 7 + row * (bagHeight * 0.86);
           sceneCtx.fillStyle = "rgba(32, 19, 9, 0.30)";
-          sceneCtx.fillRect(bagX - bagWidth * 0.5, bagY + bagHeight * 0.74, bagWidth, 4);
+          sceneCtx.fillRect(bagX - bagWidth * 0.5, bagY + bagHeight * 0.82, bagWidth, 4);
           sceneCtx.fillStyle = "#e7d4b5";
           sceneCtx.fillRect(bagX - bagWidth * 0.5, bagY, bagWidth, bagHeight);
           sceneCtx.fillStyle = "#b9854f";
           sceneCtx.fillRect(bagX - bagWidth * 0.5 + 2, bagY - 2, bagWidth - 4, 4);
           sceneCtx.fillStyle = "#fff4d8";
-          sceneCtx.fillRect(bagX - bagWidth * 0.5 + 3, bagY + 5, bagWidth - 6, 8);
+          sceneCtx.fillRect(bagX - bagWidth * 0.5 + 3, bagY + 7, bagWidth - 6, 11);
           sceneCtx.fillStyle = "#8b5a31";
-          sceneCtx.font = "bold 6px sans-serif";
+          sceneCtx.font = "bold 8px sans-serif";
           sceneCtx.textAlign = "center";
           sceneCtx.textBaseline = "middle";
-          sceneCtx.fillText(String(bag.label || "배달"), bagX, bagY + 9, bagWidth - 5);
+          sceneCtx.fillText(String(bag.label || "배달"), bagX, bagY + 12, bagWidth - 5);
         });
 
         const basketX = packX + packWidth * 0.86;
-        const basketY = packTopY + 22;
+        const basketY = packTopY + 30;
         sceneCtx.fillStyle = "#9c6738";
         sceneCtx.fillRect(basketX - 15, basketY, 31, 16);
         sceneCtx.strokeStyle = "#d7ad73";
@@ -2912,13 +2913,15 @@ export function createCafeRenderer({ canvas, getState, getScenicMode, getCustome
       sceneCtx.fillStyle = "#e4c28a";
       sceneCtx.fillRect(w * 0.865, h * 0.617, w * 0.008, h * 0.024);
       });
-      if (state.employees?.delivery) addDepthItem(h * 0.72, () => {
-        drawCafeCharacterSafely(sceneCtx, w * 0.54, h * 0.84, { isStaff: true, yRatio: 0.84 }, sec, { staff: true, width: CAFE_CHARACTER_SIZE });
-        drawRoomSpeechBubble(sceneCtx, w * 0.54, h * 0.84 - 73, "포장 대기 중 📦");
+      if (state.employees?.delivery) addDepthItem(h * 0.80, () => {
+        drawCafeCharacterSafely(sceneCtx, w * 0.59, h * 0.80, { isStaff: true, yRatio: 0.80 }, sec, { staff: true, width: CAFE_CHARACTER_SIZE });
+        drawRoomSpeechBubble(sceneCtx, w * 0.59, h * 0.80 - 73, "포장 대기 중 📦");
       });
-      if (state.employees?.warehouse) addDepthItem(h * 0.72, () => {
-        drawCafeCharacterSafely(sceneCtx, w * 0.94, h * 0.84, { appearanceIndex: 2, isStaff: true, yRatio: 0.84 }, sec, { staff: true, width: CAFE_CHARACTER_SIZE });
-        drawRoomSpeechBubble(sceneCtx, w * 0.94, h * 0.84 - 73, "재고 정리 중 🗃️");
+      if (state.employees?.warehouse) addDepthItem(h * 0.80, () => {
+        const warehouseX = shelfX + shelfWidth * 0.5;
+        const warehouseY = h * 0.80;
+        drawCafeCharacterSafely(sceneCtx, warehouseX, warehouseY, { appearanceIndex: 2, isStaff: true, yRatio: 0.80 }, sec, { staff: true, width: CAFE_CHARACTER_SIZE });
+        drawRoomSpeechBubble(sceneCtx, warehouseX, warehouseY - 73, "재고 정리 중 🗃️");
       });
     } else if (room === "right") {
       const rightWindow = { x: w * 0.13, y: h * 0.13, width: w * 0.74, height: h * 0.40 };
@@ -2995,22 +2998,22 @@ export function createCafeRenderer({ canvas, getState, getScenicMode, getCustome
       });
     });
     const riders = typeof window.getCafeRoomRiders === "function" ? window.getCafeRoomRiders() : [];
-    if (room === "left") riders.forEach(rider => {
+    if (state.activeRoom === "left") riders.forEach(rider => {
       const elapsed = sec - rider.startedAt;
       if (elapsed < 0 || elapsed > 7.2) return;
       let x;
       if (elapsed < 1.7) {
-        x = 0.045 + 0.22 * (elapsed / 1.7);
+        x = 0.105 + 0.245 * (elapsed / 1.7);
       } else if (elapsed < 3.2) {
-        x = 0.265 + 0.075 * ((elapsed - 1.7) / 1.5);
+        x = 0.35;
       } else if (elapsed < 4.4) {
-        x = 0.34;
+        x = 0.35;
       } else {
-        x = Math.max(0.045, 0.34 - 0.295 * Math.min(1, (elapsed - 4.4) / 1.8));
+        x = Math.max(0.105, 0.35 - 0.245 * Math.min(1, (elapsed - 4.4) / 1.8));
       }
-      const y = h * 0.805;
+      const y = h * 0.78;
       addDepthItem(y, () => {
-        drawCafeCharacterSafely(sceneCtx, x * w, y, { ...rider, kind: "rider", yRatio: 0.805, state: "entering" }, sec, { helmet: true, package: rider.hasPickupBag });
+        drawCafeCharacterSafely(sceneCtx, x * w, y, { ...rider, kind: "rider", yRatio: 0.78, state: "entering" }, sec, { helmet: true, package: rider.hasPickupBag });
         if (elapsed >= 3.2 && elapsed < 4.4) drawRoomSpeechBubble(sceneCtx, x * w, y - 73, "배달 픽업합니다!");
       });
     });
